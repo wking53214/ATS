@@ -220,6 +220,9 @@ Once Governor is deployed, monitor:
 
 ## REAL-WORLD OUTCOMES
 
+> **Illustrative only.** Companies A, B and C below are invented examples. They
+> describe no real deployment, customer or measured outcome.
+
 ### Company A: Manufacturing Sector
 - **Pre-Governor:** 67% rejection rate for remote candidates vs 20% for local (47 point gap)
 - **Detection:** Candidate remediation process initiated, affected 89 candidates

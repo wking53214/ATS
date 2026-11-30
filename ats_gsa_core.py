@@ -150,7 +150,7 @@ class SkillOntology:
     @staticmethod
     def _norm(text: str) -> str:
         text = re.sub(r"[-/]", " ", text.lower())
-        return re.sub(r"s+", " ", text).strip()
+        return re.sub(r"\s+", " ", text).strip()
 
     def extract(self, text: str) -> Tuple[Set[str], Dict[str, Set[str]], Dict[str, int]]:
         t = self._norm(text or "")
@@ -214,7 +214,7 @@ class ResumeSubstanceValidator:
             filler_word_count += len(rx.findall(norm)) * len(p.split())
         filler_ratio = filler_word_count / total_words
 
-        quantified_evidence = len(re.findall(r"d", resume_text or ""))
+        quantified_evidence = len(re.findall(r"\d", resume_text or ""))
 
         verdict = "SUBSTANTIVE"
         reasons: List[str] = []
