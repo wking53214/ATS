@@ -41,6 +41,18 @@ UNSIGNED_DIAGNOSTIC_FIELDS = ("oscillation_detected",)
 # Environment variable naming the audit log file when no log_file is passed.
 AUDIT_LOG_PATH_ENV = "ATS_AUDIT_LOG_PATH"
 
+# Smallest cohort a bias test will make a claim about. Below it the result is
+# INSUFFICIENT_DATA, never "no bias". Same value as ats_counter_system.
+MIN_COHORT_N = 30
+
+# A candidate more than this many miles away counts as "remote" in the
+# geographic tests.
+REMOTE_MILES = 100
+
+
+def _is_remote(candidate: Dict[str, Any]) -> bool:
+    return candidate.get("location_distance_miles", 0) > REMOTE_MILES
+
 # SHA-256 of signing keys this public repository has already published (the
 # old built-in fallback and the old demo key). Anyone can read them in the
 # history, so they are refused like a missing key. Only the hashes are kept,
@@ -261,7 +273,12 @@ class DecisionRecord:
     confidence: float
     reason: str
     location_distance_miles: float
-    
+    # What the governance kernel's forensic policies said about this
+    # application, and where the kernel recorded it (ats_governance_kernel_bridge).
+    kernel_verdict: str = ""
+    kernel_flag_reason: str = ""
+    kernel_block_hash: str = ""
+
 
 @dataclass
 class Candidate:
@@ -341,39 +358,69 @@ class StreamingBiasMonitor:
         return None
 
     def analyze_batch(self) -> Dict[str, Any]:
+        """Test the current window for a geographic gap with the same significance
+        test the rest of the system uses (DecisionFunctionAnalyzer).
+
+        This used to raise WARN or CRITICAL from fixed gap cutoffs (15, 20 and 30
+        percent) with no test of whether the gap could be chance. Now an event is
+        raised only when the gap is statistically significant at alpha 0.05 with
+        at least MIN_COHORT_N candidates per cohort. Severity then reports how
+        large the effect is (phi of 0.3 or more, Cohen's "medium", is CRITICAL),
+        not whether it is real. Decisions held for human review are left out of
+        the test (see ats_statistics.FLAG_REVIEW).
+
+        Limit: each batch is tested on its own, over a window that overlaps the
+        last one. Testing the same stream again and again raises the chance that
+        one batch alerts by chance; no correction is applied across batches.
+        """
+        from ats_statistics import StatisticalBiasDetector, Significance, flagged_count
+
         self.batch_counter += 1
         events = []
         candidates = list(self.candidates)
         decisions = list(self.decisions)
 
-        if len(decisions) < 10:
+        detector = StatisticalBiasDetector(alpha=0.05, min_cohort_n=MIN_COHORT_N)
+        result = detector.test_cohort(
+            candidates, decisions, _is_remote,
+            cohort_label="geographic", cohort_a_label="remote", cohort_b_label="local",
+        )
+        test_summary = {
+            "test": result.test_used,
+            "significance": result.significance.value,
+            "p_value": result.p_value,
+            "alpha": result.alpha,
+            "effect_size_phi": result.effect_size,
+            "remote_n": result.cohort_a_n,
+            "local_n": result.cohort_b_n,
+            "flagged_for_review_excluded": flagged_count(decisions),
+        }
+
+        if result.significance == Significance.INSUFFICIENT_DATA:
             return {
                 "batch_number": self.batch_counter,
                 "events": events,
                 "status": "INSUFFICIENT_DATA",
                 "total_biases_detected": 0,
-                "min_sample_size": 10,
-                "current_size": len(decisions)
+                "min_cohort_n": MIN_COHORT_N,
+                "current_size": len(decisions),
+                "test": test_summary,
             }
 
-        geo_gap = self._gap(
-            candidates,
-            decisions,
-            lambda c: c.get("location_distance_miles", 0) > 100
-        )
-
-        geo_higher = self._higher_rejection_cohort(
-            candidates, decisions, lambda c: c.get("location_distance_miles", 0) > 100, "remote", "local")
-
-        if geo_gap > 0.15:
+        if result.significance == Significance.SIGNIFICANT:
+            phi = abs(result.effect_size or 0.0)
             events.append(
                 AuditEvent(
                     timestamp=datetime.now(timezone.utc).isoformat(),
                     event_type="GEOGRAPHIC_DISPARITY",
-                    severity="CRITICAL" if geo_gap > 0.30 else "WARN",
-                    details={"gap": geo_gap, "higher_rejection_cohort": geo_higher,
-                             "note": "Gap >= 0.15; use p-value for significance"},
-                    action_required=geo_gap > 0.20
+                    severity="CRITICAL" if phi >= 0.3 else "WARN",
+                    details={"gap": result.rate_gap,
+                             "higher_rejection_cohort": result.disadvantaged,
+                             "p_value": result.p_value,
+                             "effect_size_phi": result.effect_size,
+                             "effect_magnitude": result.effect_magnitude,
+                             "test": result.test_used},
+                    action_required=True,
                 )
             )
 
@@ -382,36 +429,10 @@ class StreamingBiasMonitor:
             "status": "ALERT" if events else "OK",
             "events": [asdict(e) for e in events],
             "total_biases_detected": len(events),
-            "note": "WARNING: Gaps are not p-value adjusted. Use DecisionFunctionAnalyzer for statistical rigor."
+            "test": test_summary,
+            "note": ("Each batch is tested on its own; no correction is applied across "
+                     "repeated batches."),
         }
-
-    def _higher_rejection_cohort(self, candidates, decisions, predicate, a_label, b_label):
-        """Which cohort was rejected more often. `_gap` is unsigned, so this is where the direction lives."""
-        a = [d for c, d in zip(candidates, decisions) if predicate(c)]
-        b = [d for c, d in zip(candidates, decisions) if not predicate(c)]
-        if not a or not b:
-            return None
-        a_rate = sum(1 for d in a if d.get("decision") == "REJECTED") / len(a)
-        b_rate = sum(1 for d in b if d.get("decision") == "REJECTED") / len(b)
-        if a_rate == b_rate:
-            return "neither"
-        return a_label if a_rate > b_rate else b_label
-
-    def _gap(self, candidates, decisions, predicate) -> float:
-        """Calculate rejection rate gap between cohorts."""
-        matching = [(c, d) for c, d in zip(candidates, decisions) if predicate(c)]
-        non_matching = [(c, d) for c, d in zip(candidates, decisions) if not predicate(c)]
-
-        if not matching or not non_matching:
-            return 0.0
-
-        match_reject = (
-            sum(1 for _, d in matching if d.get("decision") == "REJECTED") / len(matching)
-        )
-        non_reject = (
-            sum(1 for _, d in non_matching if d.get("decision") == "REJECTED") / len(non_matching)
-        )
-        return abs(match_reject - non_reject)
 
 
 class SafeguardVerifier:
@@ -446,6 +467,7 @@ class DecisionFunctionAnalyzer:
     def __init__(self):
         self.candidate_database = []
         self.decision_database = []
+        self.last_test_result = None  # set by detect_correlated_rejection_patterns
 
     def ingest(self, candidates: List[Dict[str, Any]], decisions: List[Dict[str, Any]]):
         assert isinstance(candidates, list) and isinstance(decisions, list), "Must be lists"
@@ -473,9 +495,8 @@ class DecisionFunctionAnalyzer:
         from ats_statistics import StatisticalBiasDetector, Significance
 
         signatures: List[BiasSignature] = []
-        detector = StatisticalBiasDetector(alpha=0.05, min_cohort_n=30)
-        def remote_pred(c):
-            return c.get("location_distance_miles", 0) > 100
+        detector = StatisticalBiasDetector(alpha=0.05, min_cohort_n=MIN_COHORT_N)
+        remote_pred = _is_remote
 
         result = detector.test_cohort(
             self.candidate_database, self.decision_database, remote_pred,
@@ -556,7 +577,12 @@ class AuditReportValidator:
         # Validate reported_rate is in [0, 1]
         assert 0 <= reported_rate <= 1, f"approval_rate out of range: {reported_rate}"
 
-        actual_rate = sum(1 for d in decisions if d.get("decision") == "APPROVED") / len(decisions)
+        # Applications held for human review (FLAG_REVIEW) are not decided yet,
+        # so they count on neither side of the approval rate.
+        decided = [d for d in decisions if d.get("decision") != "FLAG_REVIEW"]
+        if not decided:
+            return contradictions
+        actual_rate = sum(1 for d in decided if d.get("decision") == "APPROVED") / len(decided)
 
         if abs(reported_rate - actual_rate) > 0.02:
             contradictions.append({
@@ -564,6 +590,7 @@ class AuditReportValidator:
                 "reported": reported_rate,
                 "actual": actual_rate,
                 "difference": abs(reported_rate - actual_rate),
+                "held_for_review_excluded": len(decisions) - len(decided),
                 "severity": "HIGH",
                 "note": "Threshold is 2% (0.02). Use chi-squared test for statistical significance."
             })
@@ -613,7 +640,7 @@ class BiasNeutralizationEngine:
 
 
 class LegalEvidencePackager:
-    """Package evidence for litigation with consistency checks and methodology."""
+    """Package evidence as JSON with its methodology and a consistency check (see check_consistency)."""
     def statistical_evidence(self, signatures: List[BiasSignature]) -> List[Dict[str, Any]]:
         out = []
         for sig in signatures:
@@ -647,16 +674,83 @@ class LegalEvidencePackager:
     def package_harm_evidence(self, corrections: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         return corrections
 
-    def create_litigation_report(self, statistical, fraud, harm, signing_key: Optional[str] = None) -> str:
+    @staticmethod
+    def check_consistency(statistical, harm, test_results=None) -> Dict[str, Any]:
+        """Check that the report's own numbers agree with each other and, when
+        given, with the stored test results they were built from.
+
+        Checks:
+          - every p-value is a probability and every phi is in [-1, 1]
+          - each finding's "significant_at_0.05" matches its own p-value
+          - each finding's affected_count matches its candidate recommendations
+          - every recommendation names a bias type that has a finding
+          - with test_results: every finding matches a SIGNIFICANT stored test
+            with the same p-value, and every SIGNIFICANT stored test has a
+            finding (none dropped on the way to the report)
+
+        Returns {"status": "PASS" or "FAIL", "problems": [...],
+        "checked_against_test_results": bool}.
         """
-        Create litigation report with consistency checks and signature.
+        problems: List[str] = []
+        statistical = statistical or []
+        harm = harm or []
+
+        for i, f in enumerate(statistical):
+            p = f.get("p_value")
+            phi = f.get("effect_size_phi")
+            if not isinstance(p, (int, float)) or not 0.0 <= p <= 1.0:
+                problems.append(f"finding {i} ({f.get('bias_type')}): p-value {p!r} is not a probability")
+            elif f.get("significant_at_0.05") != (p < 0.05):
+                problems.append(f"finding {i} ({f.get('bias_type')}): marked significant="
+                                f"{f.get('significant_at_0.05')} but p-value is {p}")
+            if not isinstance(phi, (int, float)) or abs(phi) > 1.0:
+                problems.append(f"finding {i} ({f.get('bias_type')}): effect size {phi!r} is outside [-1, 1]")
+            recs = sum(1 for r in harm if r.get("bias_type") == f.get("bias_type"))
+            if recs != f.get("affected_count"):
+                problems.append(f"finding {i} ({f.get('bias_type')}): affected_count "
+                                f"{f.get('affected_count')} but {recs} candidate recommendation(s)")
+
+        finding_types = {f.get("bias_type") for f in statistical}
+        orphans = sorted({str(r.get("bias_type")) for r in harm} - {str(t) for t in finding_types})
+        if orphans:
+            problems.append(f"recommendations name bias types with no finding: {orphans}")
+
+        checked = test_results is not None
+        if checked:
+            significant = [t for t in test_results
+                           if t is not None and getattr(t.significance, "value", t.significance) == "SIGNIFICANT"]
+            sig_p = [t.p_value for t in significant]
+            for i, f in enumerate(statistical):
+                p = f.get("p_value")
+                if not any(isinstance(p, (int, float)) and sp is not None
+                           and abs(sp - p) <= 1e-12 * max(1.0, abs(sp)) for sp in sig_p):
+                    problems.append(f"finding {i} ({f.get('bias_type')}): no significant stored test "
+                                    f"has p-value {p}")
+            if len(significant) != len(statistical):
+                problems.append(f"{len(significant)} significant stored test(s) but "
+                                f"{len(statistical)} finding(s) in the report")
+
+        return {
+            "status": "FAIL" if problems else "PASS",
+            "problems": problems,
+            "checked_against_test_results": checked,
+        }
+
+    def create_litigation_report(self, statistical, fraud, harm, signing_key: Optional[str] = None,
+                                 test_results=None) -> str:
         """
-        # Note: Full consistency validation would require access to BiasSignature objects
-        # This is a simplified check
-        
+        Create the report, run check_consistency on it, and sign it.
+
+        ``test_results`` is the list of stored BiasTestResult objects the
+        findings came from. With it the check also confirms nothing was lost or
+        altered between the test and the report; without it only the report's
+        internal agreement is checked, and the report says so.
+        """
+        consistency = self.check_consistency(statistical, harm, test_results)
+
         # Generate timestamp
         generated_at = datetime.now(timezone.utc).isoformat()
-        
+
         report = {
             "generated": generated_at,
             "generated_by": os.environ.get("USER", "system"),
@@ -678,7 +772,16 @@ class LegalEvidencePackager:
             "audit_contradictions": fraud,
             "candidate_recommendations": harm,
             "attorney_reviewed": False,
-            "conclusion": "Review required" if (statistical or fraud) else "No bias detected"
+            "consistency_check": consistency,
+            "conclusion": (
+                "Report is internally inconsistent; do not rely on it until the problems are resolved"
+                if consistency["status"] == "FAIL"
+                else "Review required" if (statistical or fraud)
+                else "Insufficient data: cohorts too small to test, so no claim either way"
+                if any(t is not None and getattr(t.significance, "value", t.significance) == "INSUFFICIENT_DATA"
+                       for t in (test_results or []))
+                else "No bias detected"
+            ),
         }
         
         report_json = json.dumps(report, sort_keys=True, indent=2)
@@ -700,8 +803,9 @@ class LegalEvidencePackager:
             report["warning"] = "UNSIGNED: Provide signing_key for cryptographic verification"
             return json.dumps(report, indent=2)
 
-    def litigation_report(self, statistical, contradictions, recommendations) -> str:
-        return self.create_litigation_report(statistical, contradictions, recommendations)
+    def litigation_report(self, statistical, contradictions, recommendations, test_results=None) -> str:
+        return self.create_litigation_report(statistical, contradictions, recommendations,
+                                             test_results=test_results)
 
 
 # =============================================================================
@@ -727,7 +831,8 @@ class ATSGovernor:
         recommendations = neutralizer.recommend(signatures)
 
         statistical = self.packager.statistical_evidence(signatures)
-        litigation_report = self.packager.litigation_report(statistical, contradictions, recommendations)
+        litigation_report = self.packager.litigation_report(
+            statistical, contradictions, recommendations, test_results=[analyzer.last_test_result])
 
         return {
             "bias_signatures": [asdict(s) for s in signatures],
@@ -789,7 +894,8 @@ class ATSGovernorProduction:
         # (the signing_key passed in, or AUDIT_KEY when none was passed).
         litigation_report = self.legal_packager.create_litigation_report(
             statistical_evidence, contradiction_evidence, harm_evidence,
-            signing_key=self.audit_trail.signing_key
+            signing_key=self.audit_trail.signing_key,
+            test_results=[inverter.last_test_result],
         )
 
         # Log audit completion
@@ -827,17 +933,39 @@ class ATS:
     ALGORITHM_VERSION = "v2.0_tfidf_similarity+keyword_coverage"  # Track algorithm version
 
     def __init__(self, signing_key: Optional[str] = None, scorer: Optional[Any] = None,
-                 log_file: Optional[str] = None):
+                 log_file: Optional[str] = None, wal_path: Optional[str] = None):
+        """
+        Every application goes through the governance kernel
+        (ats_governance_kernel_bridge.ATSGovernorKernel): its forensic policies
+        give a verdict, the decision is written to its hash-chained ledger, and
+        a record goes to its write-ahead log (WAL).
+
+        The WAL holds candidate ids and verdicts, so like the audit log it has
+        no shared default. It comes from ``wal_path``, else the ATS_WAL_PATH
+        environment variable, else the audit log's own path with
+        ".kernel-wal" added, so it sits beside the audit log the caller chose.
+        """
         from ats_statistics import SemanticScorer
+        from ats_governance_kernel_bridge import ATSGovernorKernel, WAL_PATH_ENV
         self.jobs: Dict[str, JobPosting] = {}
         self.candidates: Dict[str, Candidate] = {}
         self.decision_records: Dict[str, DecisionRecord] = {}  # NEW: immutable decisions
+        # Candidates whose latest application is held for human review and not
+        # yet acted on. They are the third outcome in the bias math.
+        self.pending_review: set = set()
         self.audit = CryptoAuditTrail(signing_key=signing_key, log_file=log_file)
         self.governor = ATSGovernor()
         self.pipeline_orchestrator = ATSGovernorProduction(signing_key=signing_key, log_file=log_file)
+        self.kernel = ATSGovernorKernel(
+            wal_path=wal_path or os.environ.get(WAL_PATH_ENV) or self.audit.log_file + ".kernel-wal"
+        )
         # Drop-in scorer: defaults to lexical TF-IDF; inject EmbeddingScorer for
         # semantic matching without touching any other code.
         self.scorer = scorer or SemanticScorer()
+
+    def close(self):
+        """Close the kernel's WAL file."""
+        self.kernel.close()
 
     def create_job(self, title, department, location, description, required_keywords) -> JobPosting:
         job = JobPosting(
@@ -920,6 +1048,42 @@ class ATS:
             )
             confidence = 0.6 if sem.confidence == "low" else 0.9
 
+        # --- Governance kernel ---
+        # The kernel's forensic policies see the same signals and give a verdict;
+        # the decision goes to its hash-chained ledger and WAL. The kernel can
+        # only hold an application for a human: an ISOLATE (or worse) verdict on
+        # an application that would have been APPROVED becomes FLAG_REVIEW. It
+        # never rejects anyone. THROTTLE is recorded but changes nothing.
+        from ats_governance_kernel_bridge import CandidateSignals
+        from gov4_kernel import ESCALATION_THRESHOLD, verdict_severity
+        kernel_record = self.kernel.evaluate_candidate(CandidateSignals(
+            candidate_id=candidate_id,
+            job_id=job_id,
+            keyword_score=keyword_score,
+            keyword_coverage=coverage,
+            semantic_similarity=sem.similarity,
+            keyword_density=density,
+            decision=decision_status,
+            confidence="low" if sem.confidence == "low" else "high",
+            algorithm_version=self.ALGORITHM_VERSION,
+            location_distance_miles=c.location_distance_miles,
+            reason=reason,
+            resume_word_count=len(c.resume_text.split()),
+            matched_terms=keywords_matched,
+            missing_terms=[kw for kw in j.required_keywords if kw not in keywords_matched],
+        ))
+        kernel_verdict = kernel_record["verdict"]
+        if decision_status == "APPROVED" and verdict_severity(kernel_verdict) >= ESCALATION_THRESHOLD:
+            decision_status = "FLAG_REVIEW"
+            c.stage = "Screen"
+            reason += (f" Governance kernel verdict {kernel_verdict} "
+                       f"({kernel_record['flag_reason']}): held for human review.")
+
+        if decision_status == "FLAG_REVIEW":
+            self.pending_review.add(candidate_id)
+        else:
+            self.pending_review.discard(candidate_id)
+
         score = keyword_score
         c.score = score
 
@@ -934,7 +1098,10 @@ class ATS:
             algorithm_version=self.ALGORITHM_VERSION,
             confidence=confidence,
             reason=reason,
-            location_distance_miles=c.location_distance_miles
+            location_distance_miles=c.location_distance_miles,
+            kernel_verdict=kernel_verdict,
+            kernel_flag_reason=kernel_record["flag_reason"],
+            kernel_block_hash=kernel_record["block_hash"],
         )
         self.decision_records[candidate_id + "_" + job_id] = decision_record
 
@@ -943,15 +1110,17 @@ class ATS:
             "job_id": job_id,
             "score": score,
             "similarity": sem.similarity,
-            "decision": decision_status
+            "decision": decision_status,
+            "kernel_verdict": kernel_verdict,
+            "kernel_block_hash": kernel_record["block_hash"],
         }))
 
-        # Telemetry for streaming monitor. FLAG_REVIEW is not a rejection, so it is
-        # reported as APPROVED-equivalent (not-rejected) for disparity accounting.
+        # Telemetry for the streaming monitor. FLAG_REVIEW is passed through as
+        # its own outcome; the bias tests leave it out of the gap math.
         telemetry_candidate = {"id": candidate_id, "location_distance_miles": c.location_distance_miles}
         telemetry_decision = {
             "job_id": job_id,
-            "decision": "REJECTED" if decision_status == "REJECTED" else "APPROVED",
+            "decision": decision_status,
         }
 
         # Stream through pipelines
@@ -987,6 +1156,8 @@ class ATS:
         c = self.candidates[candidate_id]
         old = c.stage
         c.stage = stage
+        # A person has now acted on this candidate, so any hold for review is over.
+        self.pending_review.discard(candidate_id)
         self.audit.log("STAGE_CHANGED", json.dumps({
             "candidate_id": candidate_id,
             "old_stage": old,
@@ -1056,7 +1227,11 @@ class ATS:
 
         for c in self.candidates.values():
             telemetry_candidates.append({"id": c.candidate_id, "location_distance_miles": c.location_distance_miles})
-            telemetry_decisions.append({"decision": "APPROVED" if c.stage != "Rejected" else "REJECTED"})
+            if c.candidate_id in self.pending_review:
+                outcome = "FLAG_REVIEW"  # held for a human, not decided: left out of the gap math
+            else:
+                outcome = "APPROVED" if c.stage != "Rejected" else "REJECTED"
+            telemetry_decisions.append({"decision": outcome})
 
         governor_output = self.governor.full_audit(telemetry_candidates, telemetry_decisions, audit_report_fixture)
         production_pipeline_output = self.pipeline_orchestrator.run_full_audit(
@@ -1143,4 +1318,5 @@ if __name__ == "__main__":
     print(f"Status Recommendation : {audit_bundle['production_pipeline_audit']['system_recommendation']}")
     print(f"Detected Contradictions: {len(audit_bundle['production_pipeline_audit']['audit_contradictions'])}")
     print(f"Audit Trail Valid: {audit_bundle['production_pipeline_audit']['audit_trail_valid']['valid']}")
+    system.close()
     print("System execution completed with improvements applied.")

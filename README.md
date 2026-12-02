@@ -2,12 +2,12 @@
 
 Hiring bias-detection **demonstration** for ≡TACK. It shows domain-independent governance ideas on applicant-tracking decisions. It is not a compliance tool, not legal advice, and not on the orchestrator path (observe-perceive's) or any other decision path.
 
-Status: demo. Flat Python modules, not a package. Last checked 2026-11-19 at commit `18cc2cb`. This repo's history was rewritten after the 2026-11-15 review, which used commit `770aab9` (its twin is `bfcd03b`). License: Apache-2.0 (`LICENSE`).
+Status: demo. Flat Python modules, not a package. Last checked 2026-12-01 on branch `ats-open-items-dec01` (base `b4a5b81`). This repo's history was rewritten after the 2026-11-15 review, which used commit `770aab9` (its twin is `bfcd03b`). License: Apache-2.0 (`LICENSE`).
 
 ## Role Within ≡TACK
 
 - **What it is.** A specialized inlet and domain demo: governance ideas (bias auditing, hash-chained audit trail, policy kernel) shown on hiring decisions.
-- **What it owns.** Its own bias measurements (geographic, employment-volatility, name-proxy, remote-work gaps), its own audit trail, and a vendored copy of a policy kernel (`gov4_kernel.py`).
+- **What it owns.** Its own bias measurements (geographic, employment-volatility, name-proxy, remote-work gaps), its own audit trail, and a trimmed in-tree copy of a policy kernel (`gov4_kernel.py`; four parts were left out, see Known limitations).
 - **What it contributes.** A worked example of the same governance ideas in a second domain. Parallel in concept to `interconnected_delta` fairness. No import in either direction.
 - **What it does not own.** Enforcement, authorization, authentication, or any real hiring decision. HALT does not pause a real ATS. It does not share a ledger with sentinel_os.
 - **Depends on.** numpy, scipy, scikit-learn. Optionally CNS v4.3.0 (`requirements-cns.txt`) for the binding connector only.
@@ -26,11 +26,11 @@ IMPLEMENTED (tests passed 2026-11-15; this is not an audit of correctness):
 | File | Role |
 |---|---|
 | `ats_counter_system.py` | Batch audit: geographic, employment-volatility, name-proxy; falsified-audit catches |
-| `ats_governor_fixed.py` | Streaming governor, `CryptoAuditTrail`, demo `ATS` class |
+| `ats_governor_fixed.py` | Streaming governor (significance-tested), `CryptoAuditTrail`, demo `ATS` class; every application goes through the kernel bridge |
 | `ats_statistics.py` | chi-squared and Fisher exact tests |
 | `ats_embeddings.py` | TF-IDF default; abstract `embed` raises `NotImplementedError` |
-| `ats_governance_kernel_bridge.py` | `CandidateSignals` to vendored GOV4 `NormalizedEvent` |
-| `gov4_kernel.py` | In-tree EventStore and PolicyVM; `Verdict` is ALLOW, THROTTLE, ISOLATE or HALT |
+| `ats_governance_kernel_bridge.py` | Called by `ATS.apply_to_job` for every application: forensic policies, hash-chained ledger entry, WAL record |
+| `gov4_kernel.py` | Trimmed in-tree EventStore and PolicyVM; `Verdict` is ALLOW, THROTTLE, ISOLATE or HALT |
 | `ats_gsa_core.py` | Scoring core; thresholds `approve_threshold=0.75`, `reject_floor=0.20` |
 | `ats_oscillation_detector.py` | Reports oscillation. Non-authoritative. |
 | `ats_cns_connector.py` | Optional CNS binding (below) |
@@ -39,13 +39,20 @@ Name-proxy detection and `SafeguardVerifier.verify_independent_validation` did n
 
 ## Domain warning: automated decisions
 
-The demo code makes decisions about example candidates. `ats_governor_fixed.py` sets "APPROVED" or "REJECTED" from a keyword score (`keyword_score >= 20`). `ats_gsa_core.py` returns a `HIRED`, `HUMAN_REVIEW` or `REJECTED` status. Do not point this at real applicants. Bias findings size the rejection-rate gap as an absolute number (`abs(...)` in `_gap` and in `rate_gap`), and each result now also says which group was rejected more often (`disadvantaged`, and `higher_rejection_cohort` on the batch event). A significant gap is called a penalty, and its safeguard proposed, only when the tested group was the one rejected more. When the other group was, the finding is reported under a neutral name such as `remote_favoured_over_local`, with that other group's rejected candidates as the affected ones (EXECUTED 2026-11-20).
+The demo code makes decisions about example candidates. `ats_governor_fixed.py` sets "APPROVED" or "REJECTED" from a keyword score (`keyword_score >= 20`), or "FLAG_REVIEW" (held for a person). `ats_gsa_core.py` returns a `HIRED`, `HUMAN_REVIEW` or `REJECTED` status. Do not point this at real applicants.
+
+- **Governance kernel on every application (since 2026-12-01).** `ATS.apply_to_job` sends each application's signals to `ATSGovernorKernel`. Its forensic policies give a verdict, the decision is written to the kernel's hash-chained ledger, and a record goes to its write-ahead log (WAL). The verdict, its reason and the ledger hash are stored on the `DecisionRecord` and in the signed audit trail. The kernel can only hold an application for a person: an ISOLATE (or worse) verdict on an application that would have been approved becomes FLAG_REVIEW. It never rejects anyone, and THROTTLE changes nothing. EXECUTED 2026-12-01 (`test_ats_kernel_wiring.py`).
+- **Short, well-matched resumes are held.** The kernel's synthetic-alignment policy fires on keyword coverage of 80 percent or more, TF-IDF similarity of 0.5 or more and fewer than 80 words. A short honest resume that matches the posting meets all three, so it is held for review. This threshold was invented when the bridge was written, not measured.
+- **Held applications are a third outcome.** FLAG_REVIEW is neither an approval nor a rejection. Every bias test leaves it out of the gap math and the approval-rate check leaves it out of both sides, until a person moves the candidate to a stage (`move_stage`). Before 2026-12-01 it counted as approved, so a wave of flags in one cohort could hide a real gap. EXECUTED 2026-12-01 (`test_ats_flag_review_outcome.py`).
+- **Gap direction.** Bias findings size the rejection-rate gap as an absolute number (`rate_gap`), and each result also says which group was rejected more often (`disadvantaged`, and `higher_rejection_cohort` on the batch event). A significant gap is called a penalty, and its safeguard proposed, only when the tested group was the one rejected more. When the other group was, the finding is reported under a neutral name such as `remote_favoured_over_local`, with that other group's rejected candidates as the affected ones (EXECUTED 2026-11-20).
+- **One significance test.** The streaming monitor used to raise WARN or CRITICAL at fixed 15, 20 and 30 percent gaps with no test and from 10 decisions. It now uses the same test as `DecisionFunctionAnalyzer` (chi-squared or Fisher's exact, alpha 0.05, at least 30 per cohort), so the two cannot disagree. Severity reports effect size (phi 0.3 or more is CRITICAL), not whether the gap is real. EXECUTED 2026-12-01 (`test_ats_monitor_significance.py`).
+- **The report checks itself.** `LegalEvidencePackager.check_consistency` confirms the report's numbers agree with each other and with the stored test results (nothing dropped, altered or invented). A report that fails says so in its conclusion. Too-small cohorts are reported as insufficient data, not as "no bias". EXECUTED 2026-12-01 (`test_ats_report_consistency.py`).
 
 ## Architecture
 
 ```text
-ATS demos  --copy of GOV4-->  gov4_kernel.py (in-tree)
-           no link to sentinel_os, interconnected_delta, observe-perceive
+ATS.apply_to_job --> ats_governance_kernel_bridge.py --> gov4_kernel.py (trimmed in-tree copy of GOV4)
+no link to sentinel_os, interconnected_delta, observe-perceive
 ```
 
 Multiple independent hash chains start from different `GENESIS` values. They are recomputed locally. They are not a shared custody plane.
@@ -63,7 +70,7 @@ It binds the counter audit (`CounterATS.audit_adversarial_system`) and the evide
 
 ## Security and trust
 
-- No default HMAC key, since commit `18cc2cb` (2026-11-16). `CryptoAuditTrail` (and so `ATS` and `ATSGovernorProduction`) raises `ValueError` unless a `signing_key` is passed or `AUDIT_KEY` is set, and refuses a blank key and the key this repo once published as its default. It also needs a log path (`log_file` or `ATS_AUDIT_LOG_PATH`); the bridge's write-ahead log needs `wal_path` or `ATS_WAL_PATH` and no longer defaults to a shared `/tmp` file. EXECUTED 2026-11-19 for the key and log-path refusals. Before that commit the default key was used and the HMAC proved nothing.
+- No default HMAC key, since commit `18cc2cb` (2026-11-16). `CryptoAuditTrail` (and so `ATS` and `ATSGovernorProduction`) raises `ValueError` unless a `signing_key` is passed or `AUDIT_KEY` is set, and refuses a blank key and the key this repo once published as its default. It also needs a log path (`log_file` or `ATS_AUDIT_LOG_PATH`); the bridge's write-ahead log needs `wal_path` or `ATS_WAL_PATH` and no longer defaults to a shared `/tmp` file. The `ATS` class takes `wal_path` too; with neither set it puts the WAL beside the audit log (`<audit log>.kernel-wal`), owner-only. EXECUTED 2026-11-19 for the key and log-path refusals. Before that commit the default key was used and the HMAC proved nothing.
 - An HMAC with a shared key is integrity checking. It is not authentication of who wrote an entry.
 - No threat model is established as tested. `ats_threat_model.md` exists; its claims are not verified here (UNKNOWN).
 
@@ -78,21 +85,25 @@ Optional embedding backends are in `requirements-optional.txt`. Demo audit: `pyt
 
 ## Testing and verification
 
-EXECUTED 2026-11-15 (Python 3.13): 123 passed, 1 skipped. The skip is the CNS connector test, because `cns` was not installed in this run. On 2026-11-19 at `18cc2cb` (Python 3.12, the same setup): 169 passed, 1 skipped; the new tests cover the audit key and the log locations. `python3 ats_counter_system.py` runs without a key, because that demo does not write an audit trail. CI (`.github/workflows/tests.yml`) runs pytest on 3.11 and 3.12, ruff as a lint gate, and a second job with CNS installed. I did not run ruff or the CNS job. `ats_counter_system.py` has tests in `test_ats_counter_system.py`; `PROVENANCE.md` says otherwise as of 2026-09-07 and is updated.
+EXECUTED 2026-11-15 (Python 3.13): 123 passed, 1 skipped. The skip is the CNS connector test, because `cns` was not installed in this run. On 2026-11-19 at `18cc2cb` (Python 3.12, the same setup): 169 passed, 1 skipped; the new tests cover the audit key and the log locations. `python3 ats_counter_system.py` runs without a key, because that demo does not write an audit trail. EXECUTED 2026-12-01 on branch `ats-open-items-dec01` (Python 3.12): 200 passed, 1 skipped; with CNS v4.3.0 installed and `ATS_REQUIRE_CNS=1`: 276 passed; `ruff check .` clean; both demos run. CI (`.github/workflows/tests.yml`) runs pytest on 3.11 and 3.12, ruff as a lint gate, and a second job with CNS installed. `ats_counter_system.py` has tests in `test_ats_counter_system.py`; `PROVENANCE.md` says otherwise as of 2026-09-07 and is updated.
 
 ## Known limitations and outstanding work
 
 - `_is_vowel_heavy` is a crude check (vowel ratio above 0.4).
 - `MIN_COHORT_N=30`; an older n=1 bug is documented in the seam inventory.
 - Two PDF files with no recorded origin were removed from this repo, history included, after the 2026-11-15 review. `PROVENANCE.md` and `ats_seam_inventory.md` still name them.
-- Several guides still claim production readiness, EEOC-format evidence and a four-fifths computation. Those claims are unsupported. Each now carries a banner; the original text is unchanged pending the owner's decision to rewrite or withdraw.
-- Three more documents carry legal-style wording and have no banner (INSPECTED 2026-11-15): `ats_governor_operations_toolkit.md` ("Admissible in legal proceedings"), `ats_governance_kernel_bridge_reference.md` ("litigation-ready"), and `ats_threat_model.md` (cites employment statutes and EEOC guidance). The same caution applies to them: nothing in this repo establishes legal admissibility or compliance.
+- Six guides that claimed production readiness, EEOC-format evidence, legal admissibility and a four-fifths computation were withdrawn to the Graveyard repo on 2026-12-01 (owner decision): `ats_governor_package.md`, `ats_governor_integration_guide.md`, `ats_bias_decision_framework.md`, `ats_governor_operations_toolkit.md`, `ats_governance_kernel_bridge_reference.md`, `ats_red_team_analysis.md`. `ats_threat_model.md` stays and carries a status banner; nothing in this repo establishes legal admissibility or compliance.
+- `gov4_kernel.py` is a trimmed copy of the GOV4 SSOT v4.0.0 kernel. Four parts were left out when it was copied: the FastAPI web gateway, the content validators, Fortress and the Reservoir.
+- The streaming monitor tests each batch on its own over an overlapping window. Repeated testing raises the chance that one batch alerts by chance; no correction is applied across batches.
+- The embedding scorer has only ever been run with a stand-in test backend. No real model has been run, so its matching quality is unmeasured.
+- Not built (planned in the original audit, none implemented): an appeal process for rejected candidates, fairness targets, data-retention rules, k-anonymity, rollback of decisions, detection of AI-written resumes, and checking scores against how hires actually performed.
+- Before any real candidate data or any customer use, two gates outside the code are required: review by employment counsel, and validation against real hiring decisions with known outcomes. Everything here has run on synthetic data only.
 - Not commercially relevant as a product.
 
 ## Documentation
 
 - Start at `ats_seam_inventory.md` (observed versus documented versus no evidence), not the package list.
-- `ats_governor_package.md`, `ats_governor_integration_guide.md`, `ats_bias_decision_framework.md`, `ats_governor_operations_toolkit.md`, `ats_threat_model.md`, `ats_red_team_analysis.md`, `ats_governance_kernel_bridge_reference.md`, `ATS_OSCILLATION_DETECTION.md`
+- `ats_threat_model.md`, `ATS_OSCILLATION_DETECTION.md`
 - `PROVENANCE.md`, `STACK.md`, `NOTICE`
 
 Maintainer: William N. King.
