@@ -1,3 +1,10 @@
+> **Status notice (2026-12-01).** This document predates the current code and
+> may make claims the code does not support. Read `README.md` first. It describes
+> attack patterns for defenders; its claims are not verified by tests here. It
+> cites employment statutes and EEOC guidance, but nothing in this repo
+> establishes legal compliance or admissibility. This document was not reviewed
+> by a lawyer and is not legal advice. The original text is kept unchanged below.
+
 # ATS Governor: Adversarial Threat Model
 
 This document describes the attack patterns the ATS Governor is designed

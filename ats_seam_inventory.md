@@ -3,6 +3,10 @@
 > (INSPECTED). Labels below are as written then and were not re-checked.
 > One later change is known: since commit `18cc2cb` (2026-11-16) the bridge's WAL has no
 > default path, so the `/tmp` path in C20 and in the bridge seam entry no longer applies (see `README.md`).
+> On 2026-12-01 six documents listed here (C6, C8, C9, C10, C11, C12) were withdrawn to the Graveyard repo
+> (`ATS/2026-12-01-legal-claim-guides/`). Also on 2026-12-01 `ATS.apply_to_job` began calling C3
+> (`ATSGovernorKernel.evaluate_candidate`), and C3's module documentation no longer lists the C19 files as its
+> dependencies; it imports only `gov4_kernel`.
 
 # ATS Seam Inventory (v1)
 

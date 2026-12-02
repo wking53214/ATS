@@ -6,8 +6,13 @@ GOV4 Governance Control Plane - Single Source of Truth (SSOT) v4.0.0
 Cryptographic event stores, manifest-driven auditors, policy VMs,
 stochastic stability classifiers, and write-ahead logging.
 
-This is a self-contained copy of the kernel so the ATS integration
+This is a self-contained, TRIMMED copy of the kernel so the ATS integration
 module can import it without external dependencies beyond numpy.
+
+Trimmed: four parts of the SSOT v4.0.0 kernel were left out when it was
+copied, without the owner being asked at the time (recorded 2026-12-01):
+the FastAPI web gateway, the content validators, Fortress, and the
+Reservoir. Nothing here should be read as the complete kernel.
 """
 
 from __future__ import annotations
