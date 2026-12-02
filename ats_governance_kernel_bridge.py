@@ -31,11 +31,15 @@ This module does four things:
 
 DEPENDENCY CHAIN
 ----------------
-  ats_governance_kernel_bridge.py
-    ├── gov4_kernel.py      (governance kernel SSOT v4.0.0)
-    ├── ats_governor_fixed.py (ATS system with scoring + bias detection)
-    ├── ats_statistics.py    (statistical bias detector + TF-IDF scorer)
-    └── ats_embeddings.py    (embedding scorer, optional)
+  ats_governor_fixed.py (ATS.apply_to_job calls ATSGovernorKernel for every application)
+    └── ats_governance_kernel_bridge.py (this module)
+          └── gov4_kernel.py (trimmed in-tree copy of the GOV4 SSOT v4.0.0 kernel)
+
+This module imports only gov4_kernel. An earlier version of this list named
+ats_governor_fixed.py, ats_statistics.py and ats_embeddings.py as its
+dependencies; it never imported them, and until 2026-12-01 the ATS did not
+call this module at all, so the kernel saw only the hand-made signals in the
+harness below.
 """
 
 from __future__ import annotations
@@ -368,8 +372,10 @@ def build_ats_manifest() -> Manifest:
 
 class ATSGovernorKernel:
     """
-    The unified pipeline. Replaces direct gap logic with kernel-mediated
-    decision forensics.
+    The kernel side of every ATS application. ATS.apply_to_job builds the
+    CandidateSignals and calls evaluate_candidate; an ISOLATE or worse verdict
+    on an application that would have been approved holds it for human
+    review. The bias tests (ats_statistics) are separate and unchanged.
 
     Flow:
       1. ATS scores the candidate (keyword + semantic + density)

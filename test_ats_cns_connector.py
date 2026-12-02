@@ -602,11 +602,21 @@ def test_real_evidence_pipeline_then_digest_then_bind(package):
 def test_the_whole_ats_flow_with_applicant_details_binds_without_copying_them(tmp_path):
     system = ATS(signing_key=secrets.token_hex(16))
     job = system.create_job("Engineer", "Core", "HQ", "Python and AI work", ["Python", "AI"])
+    # The local resume is a full paragraph. A four-word resume that matches every
+    # keyword is held for human review by the governance kernel's synthetic-
+    # alignment policy (since 2026-12-01 the ATS calls the kernel), and held
+    # applications are left out of the bias test, which would leave no finding.
+    local_resume = (f"{CANARY} Software engineer for eight years. I build Python services and AI systems for "
+                    "a logistics company: route planning, demand models and the data pipelines that feed them. "
+                    "I review code, mentor two junior engineers, run the weekly incident review, write the "
+                    "design notes for new services, and work with the operations team when a model behaves "
+                    "badly in production. Before this I maintained billing software and an internal reporting "
+                    "tool for a regional bank, and I led the move of both to a new database.")
     for i in range(90):
         remote = i % 3 == 0
         cand = system.add_candidate(
             name=f"Zxq {CANARY} {i}", email=f"{CANARY}-{i}@example.org", phone=f"555-{CANARY}",
-            resume_text=f"{CANARY} Legacy engineer" if remote else f"{CANARY} Python AI systems",
+            resume_text=f"{CANARY} Legacy engineer" if remote else local_resume,
             location_distance_miles=150.0 if remote else 25.0)
         system.apply_to_job(cand.candidate_id, job.job_id)
         if remote:

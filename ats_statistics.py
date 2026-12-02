@@ -36,6 +36,16 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 
+#: Decision value for an application held for human review. It is neither an
+#: approval nor a rejection, so the bias tests leave it out of the gap math.
+FLAG_REVIEW = "FLAG_REVIEW"
+
+
+def flagged_count(decisions: List[Dict[str, Any]]) -> int:
+    """How many decisions are FLAG_REVIEW, i.e. left out of the gap math."""
+    return sum(1 for d in decisions if d.get("decision") == FLAG_REVIEW)
+
+
 class Significance(Enum):
     SIGNIFICANT = "SIGNIFICANT"
     NOT_SIGNIFICANT = "NOT_SIGNIFICANT"
@@ -117,9 +127,16 @@ class StatisticalBiasDetector:
         """
         Returns (a_reject, a_keep, b_reject, b_keep) where cohort A satisfies
         the predicate and cohort B does not. "reject" means decision == REJECTED.
+
+        A decision of FLAG_REVIEW (held for a human, not yet decided) is a third
+        outcome and is left out of the table entirely. Counted as a keep, a wave
+        of flags in one cohort would hide a real gap; counted as a reject, it
+        would invent one. See flagged_count for how many were left out.
         """
         a_reject = a_keep = b_reject = b_keep = 0
         for c, d in zip(candidates, decisions):
+            if d.get("decision") == FLAG_REVIEW:
+                continue
             is_reject = d.get("decision") == "REJECTED"
             if predicate(c):
                 if is_reject:
@@ -148,6 +165,12 @@ class StatisticalBiasDetector:
         a_n = a_rej + a_keep
         b_n = b_rej + b_keep
         notes: List[str] = []
+        held = flagged_count(decisions)
+        if held:
+            notes.append(
+                f"{held} decision(s) held for human review (FLAG_REVIEW) were left out "
+                f"of this test: they are neither approvals nor rejections."
+            )
 
         a_rate = (a_rej / a_n) if a_n else None
         b_rate = (b_rej / b_n) if b_n else None
