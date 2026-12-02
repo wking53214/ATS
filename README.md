@@ -89,6 +89,7 @@ EXECUTED 2026-11-15 (Python 3.13): 123 passed, 1 skipped. The skip is the CNS co
 
 ## Known limitations and outstanding work
 
+- `CounterATS.audit_adversarial_system` always sets `system_recommendation` to `DISABLE_SYSTEM_AND_IMPLEMENT_SAFEGUARDS`, whatever it finds. EXECUTED 2026-12-02: 40 approved candidates with no bias gave `biases_detected_count: 0` and still that recommendation. With an empty decision list it stops with a division-by-zero error. Read the counts, not the recommendation.
 - `_is_vowel_heavy` is a crude check (vowel ratio above 0.4).
 - `MIN_COHORT_N=30`; an older n=1 bug is documented in the seam inventory.
 - Two PDF files with no recorded origin were removed from this repo, history included, after the 2026-11-15 review. `PROVENANCE.md` and `ats_seam_inventory.md` still name them.
