@@ -33,6 +33,7 @@ IMPLEMENTED (tests passed 2026-11-15; this is not an audit of correctness):
 | `gov4_kernel.py` | Trimmed in-tree EventStore and PolicyVM; `Verdict` is ALLOW, THROTTLE, ISOLATE or HALT |
 | `ats_gsa_core.py` | Scoring core; thresholds `approve_threshold=0.75`, `reject_floor=0.20` |
 | `ats_oscillation_detector.py` | Reports oscillation. Non-authoritative. |
+| `ats_hiring_decision_auditor.py` | Batch audit over four surfaces (scoring, validation, near-threshold decisions, the system's own audit report). Reuses `ats_counter_system` and `ats_statistics`; adds a near-threshold check (threat model AP-8) and two report checks. A library: nothing in ATS calls it yet; `records_from_saved_ats` reads `ATS.save_json` output |
 | `ats_cns_connector.py` | Optional CNS binding (below) |
 
 Name-proxy detection and `SafeguardVerifier.verify_independent_validation` did not carry into `ats_governor_fixed.py`. See `ats_seam_inventory.md`.
@@ -91,6 +92,8 @@ EXECUTED 2026-11-15 (Python 3.13): 123 passed, 1 skipped. The skip is the CNS co
 
 - `CounterATS.audit_adversarial_system` always sets `system_recommendation` to `DISABLE_SYSTEM_AND_IMPLEMENT_SAFEGUARDS`, whatever it finds. EXECUTED 2026-12-02: 40 approved candidates with no bias gave `biases_detected_count: 0` and still that recommendation. With an empty decision list it stops with a division-by-zero error. Read the counts, not the recommendation.
 - `_is_vowel_heavy` is a crude check (vowel ratio above 0.4).
+- `SyntheticValidationBreaker` calls an approved pool homogeneous below a name vowel-ratio spread of 0.1. Ordinary varied names spread about 0.07 to 0.09, so it flags natural pools; `test_ats_hiring_decision_auditor.py` records this as a strict expected failure. The threshold is unchanged.
+- The near-threshold check in `ats_hiring_decision_auditor.py` compares two separate tests (near the threshold and away from it); it is not a formal interaction test, and near-threshold bands are often below `MIN_COHORT_N`, which gives INSUFFICIENT_DATA.
 - `MIN_COHORT_N=30`; an older n=1 bug is documented in the seam inventory.
 - Two PDF files with no recorded origin were removed from this repo, history included, after the 2026-11-15 review. `PROVENANCE.md` and `ats_seam_inventory.md` still name them.
 - Six guides that claimed production readiness, EEOC-format evidence, legal admissibility and a four-fifths computation were withdrawn to the Graveyard repo on 2026-12-01 (owner decision): `ats_governor_package.md`, `ats_governor_integration_guide.md`, `ats_bias_decision_framework.md`, `ats_governor_operations_toolkit.md`, `ats_governance_kernel_bridge_reference.md`, `ats_red_team_analysis.md`. `ats_threat_model.md` stays and carries a status banner; nothing in this repo establishes legal admissibility or compliance.
