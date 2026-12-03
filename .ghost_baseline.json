@@ -93,75 +93,6 @@
   },
   {
     "attributes": {},
-    "category": "complexity",
-    "confidence": null,
-    "detail": "Line-count proxy for the 'Long Method' smell, not true cyclomatic complexity -- a long function that's mostly a flat sequence of simple statements is a weaker signal than a short function with deep branching. Treat as a prompt to look, not a verdict.",
-    "detector": "long_function",
-    "disposition": null,
-    "disposition_note": "",
-    "evidence": {
-      "absolute_file": "/home/user/ATS/ats_governance_kernel_bridge.py",
-      "file": "ats_governance_kernel_bridge.py",
-      "line_end": 487,
-      "line_start": 396,
-      "related_files": [],
-      "snippet": null
-    },
-    "first_seen": "2026-09-17T21:41:20.732679+00:00",
-    "id": "ghost-57fd92469a00",
-    "layer": "mechanical",
-    "severity": "minor",
-    "status": "suppressed",
-    "summary": "'evaluate_candidate' spans 91 lines (threshold 80)"
-  },
-  {
-    "attributes": {},
-    "category": "complexity",
-    "confidence": null,
-    "detail": "Line-count proxy for the 'Long Method' smell, not true cyclomatic complexity -- a long function that's mostly a flat sequence of simple statements is a weaker signal than a short function with deep branching. Treat as a prompt to look, not a verdict.",
-    "detector": "long_function",
-    "disposition": null,
-    "disposition_note": "",
-    "evidence": {
-      "absolute_file": "/home/user/ATS/ats_governor_fixed.py",
-      "file": "ats_governor_fixed.py",
-      "line_end": 875,
-      "line_start": 785,
-      "related_files": [],
-      "snippet": null
-    },
-    "first_seen": "2026-09-17T21:41:20.736237+00:00",
-    "id": "ghost-6b32dd704ebd",
-    "layer": "mechanical",
-    "severity": "minor",
-    "status": "suppressed",
-    "summary": "'apply_to_job' spans 90 lines (threshold 80)"
-  },
-  {
-    "attributes": {},
-    "category": "complexity",
-    "confidence": null,
-    "detail": "Line-count proxy for the 'Long Method' smell, not true cyclomatic complexity -- a long function that's mostly a flat sequence of simple statements is a weaker signal than a short function with deep branching. Treat as a prompt to look, not a verdict.",
-    "detector": "long_function",
-    "disposition": null,
-    "disposition_note": "",
-    "evidence": {
-      "absolute_file": "/home/user/ATS/ats_statistics.py",
-      "file": "ats_statistics.py",
-      "line_end": 209,
-      "line_start": 124,
-      "related_files": [],
-      "snippet": null
-    },
-    "first_seen": "2026-09-17T21:41:20.746165+00:00",
-    "id": "ghost-e39235c0b02e",
-    "layer": "mechanical",
-    "severity": "minor",
-    "status": "suppressed",
-    "summary": "'test_cohort' spans 85 lines (threshold 80)"
-  },
-  {
-    "attributes": {},
     "category": "naming",
     "confidence": null,
     "detail": "event_copy.\nAn `_old` beside a `_new` is two implementations sharing a scope, and a `_v2` is a decision nobody came back to. Neither is wrong on its own, which is why this is MINOR: it names where the code remembers being written rather than what it does.",
@@ -232,56 +163,6 @@
     "severity": "minor",
     "status": "suppressed",
     "summary": "`b` and `cv` are one value under two names, across 1 file(s)"
-  },
-  {
-    "attributes": {},
-    "category": "naming",
-    "confidence": null,
-    "detail": "The parameter `fraud` is only ever passed a variable named `contradictions`, and `contradictions` is only ever passed to `fraud` -- 1 call site(s) in ats_governor_fixed.py.\nA one-to-one correspondence is the only case where two names provably denote the same thing: a parameter taking several variables is doing its job, and renaming it would collide with a name legitimately in use. Which of the two should win is yours to pick -- the parameter is the contract, the variable is the caller's local, and neither is automatically right.",
-    "detector": "name_disagreement",
-    "disposition": null,
-    "disposition_note": "",
-    "evidence": {
-      "absolute_file": "/home/user/ATS/ats_governor_fixed.py",
-      "file": "ats_governor_fixed.py",
-      "line_end": null,
-      "line_start": 569,
-      "related_files": [
-        "ats_governor_fixed.py"
-      ],
-      "snippet": null
-    },
-    "first_seen": "2026-09-17T21:41:21.023726+00:00",
-    "id": "ghost-79be1f5af101",
-    "layer": "mechanical",
-    "severity": "minor",
-    "status": "suppressed",
-    "summary": "`fraud` and `contradictions` are one value under two names, across 1 file(s)"
-  },
-  {
-    "attributes": {},
-    "category": "naming",
-    "confidence": null,
-    "detail": "The parameter `harm` is only ever passed a variable named `recommendations`, and `recommendations` is only ever passed to `harm` -- 1 call site(s) in ats_governor_fixed.py.\nA one-to-one correspondence is the only case where two names provably denote the same thing: a parameter taking several variables is doing its job, and renaming it would collide with a name legitimately in use. Which of the two should win is yours to pick -- the parameter is the contract, the variable is the caller's local, and neither is automatically right.",
-    "detector": "name_disagreement",
-    "disposition": null,
-    "disposition_note": "",
-    "evidence": {
-      "absolute_file": "/home/user/ATS/ats_governor_fixed.py",
-      "file": "ats_governor_fixed.py",
-      "line_end": null,
-      "line_start": 569,
-      "related_files": [
-        "ats_governor_fixed.py"
-      ],
-      "snippet": null
-    },
-    "first_seen": "2026-09-17T21:41:21.023800+00:00",
-    "id": "ghost-a537945b9573",
-    "layer": "mechanical",
-    "severity": "minor",
-    "status": "suppressed",
-    "summary": "`harm` and `recommendations` are one value under two names, across 1 file(s)"
   },
   {
     "attributes": {},
@@ -407,30 +288,5 @@
     "severity": "minor",
     "status": "suppressed",
     "summary": "ats_embeddings.py:295 `zip(...)` with arguments the loop never changes inside a loop"
-  },
-  {
-    "attributes": {
-      "kind": "loop_invariant_call"
-    },
-    "category": "complexity",
-    "confidence": null,
-    "detail": "/home/user/ATS/ats_statistics.py:169\nThe arguments never mention the loop variable, so the call computes the same thing every iteration -- unless it has a side effect or reads something that changes, which the tree cannot see. Reported, never hoisted for you.\nMeasured redundancy across a whole run is a different finding: see `ghost-buster --profile`.",
-    "detector": "loop_invariant_call",
-    "disposition": null,
-    "disposition_note": "",
-    "evidence": {
-      "absolute_file": "/home/user/ATS/ats_statistics.py",
-      "file": "ats_statistics.py",
-      "line_end": null,
-      "line_start": 169,
-      "related_files": [],
-      "snippet": null
-    },
-    "first_seen": "2026-09-17T21:41:21.219539+00:00",
-    "id": "ghost-d8d5bd3aad4a",
-    "layer": "mechanical",
-    "severity": "minor",
-    "status": "suppressed",
-    "summary": "ats_statistics.py:169 `range(...)` with arguments the loop never changes inside a loop"
   }
 ]
