@@ -86,7 +86,7 @@ EXECUTED 2026-11-15 (Python 3.13): 123 passed, 1 skipped. The skip is the CNS co
 - `MIN_COHORT_N=30`; an older n=1 bug is documented in the seam inventory.
 - Two PDF files with no recorded origin were removed from this repo, history included, after the 2026-11-15 review. `PROVENANCE.md` and `ats_seam_inventory.md` still name them.
 - Several guides still claim production readiness, EEOC-format evidence and a four-fifths computation. Those claims are unsupported. Each now carries a banner; the original text is unchanged pending the owner's decision to rewrite or withdraw.
-- Three more documents carry legal-style wording and have no banner (INSPECTED 2026-11-15): `ats_governor_operations_toolkit.md` ("Admissible in legal proceedings"), `ats_governance_kernel_bridge_reference.md` ("litigation-ready"), and `ats_threat_model.md` (cites employment statutes and EEOC guidance). The same caution applies to them: nothing in this repo establishes legal admissibility or compliance.
+- Three more documents carry legal-style wording: `ats_governor_operations_toolkit.md` ("Admissible in legal proceedings"), `ats_governance_kernel_bridge_reference.md` ("litigation-ready"), and `ats_threat_model.md` (cites employment statutes and EEOC guidance). The first two gained banners on 2026-11-21 and the third on 2026-12-02. Nothing in this repo establishes legal admissibility or compliance.
 - Not commercially relevant as a product.
 
 ## Documentation

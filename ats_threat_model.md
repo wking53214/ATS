@@ -1,3 +1,9 @@
+> **Status notice (2026-12-02).** This document describes attack patterns and
+> cites US employment law and EEOC guidance for context. Read `README.md`
+> first. This repo is a demonstration, not a compliance tool. Nothing here
+> establishes legal compliance, legal admissibility or regulatory approval.
+> This document was not reviewed by a lawyer and is not legal advice.
+
 # ATS Governor: Adversarial Threat Model
 
 This document describes the attack patterns the ATS Governor is designed
