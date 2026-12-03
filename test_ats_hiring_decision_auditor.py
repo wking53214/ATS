@@ -9,8 +9,6 @@ decisions made by the real `ATS` class, read back from the file `ATS.save_json` 
 import json
 import secrets
 
-import pytest
-
 from ats_counter_system import MIN_COHORT_N
 from ats_hiring_decision_auditor import (
     GOVERNOR_SCORE_THRESHOLD,
@@ -195,10 +193,6 @@ def test_decisions_are_paired_with_their_candidate_by_id_not_by_position():
     assert [d["candidate_id"] for d in pd] == ["B", "A", "B"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known: SyntheticValidationBreaker calls an approved pool homogeneous below a name vowel-ratio spread of 0.1. "
-    "Natural names spread about 0.07 to 0.09 (the original auditor used 0.04 for that reason), so this "
-    "naturally varied pool is flagged. Left unchanged here; the threshold is the owner's call."))
 def test_a_naturally_varied_approved_pool_is_not_called_homogeneous():
     out = _audit(baseline_unbiased())
     assert out["validation"]["approved_pool"]["verdict"] == "APPROVED_POOL_VARIANCE_ACCEPTABLE"
