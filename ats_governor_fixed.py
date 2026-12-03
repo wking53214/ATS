@@ -1002,6 +1002,35 @@ class ATS:
         if job_id not in c.applied_jobs:
             c.applied_jobs.append(job_id)
 
+        screen = self._screen_application(c, j)
+        kernel_record = self._apply_kernel_verdict(c, j, screen)
+        decision_status = screen["decision_status"]
+
+        if decision_status == "FLAG_REVIEW":
+            self.pending_review.add(candidate_id)
+        else:
+            self.pending_review.discard(candidate_id)
+
+        c.score = screen["keyword_score"]
+        self._record_decision(c, j, screen, kernel_record)
+
+        # Telemetry for the streaming monitor. FLAG_REVIEW is passed through as
+        # its own outcome; the bias tests leave it out of the gap math.
+        telemetry_candidate = {"id": candidate_id, "location_distance_miles": c.location_distance_miles}
+        telemetry_decision = {
+            "job_id": job_id,
+            "decision": decision_status,
+        }
+
+        # Stream through pipelines
+        self.pipeline_orchestrator.process_hiring_decision(telemetry_candidate, telemetry_decision)
+        return self.governor.monitor.ingest(telemetry_candidate, telemetry_decision)
+
+    def _screen_application(self, c: Candidate, j: JobPosting) -> Dict[str, Any]:
+        """Score the application and make the first decision, before the kernel.
+
+        Sets the candidate's stage. Returns the signals and the decision as a
+        dict that the kernel step and the decision record read."""
         # --- Scoring (Phase 2) ---
         # Two complementary signals:
         #   keyword_coverage: interpretable and defensible ("matched 2 of 3 skills")
@@ -1048,6 +1077,32 @@ class ATS:
             )
             confidence = 0.6 if sem.confidence == "low" else 0.9
 
+        return {
+            "keyword_score": keyword_score,
+            "keywords_matched": keywords_matched,
+            "coverage": coverage,
+            "sem": sem,
+            "density": density,
+            "decision_status": decision_status,
+            "reason": reason,
+            "confidence": confidence,
+        }
+
+    def _apply_kernel_verdict(self, c: Candidate, j: JobPosting, screen: Dict[str, Any]) -> Dict[str, Any]:
+        """Send the screened application to the governance kernel.
+
+        May change ``screen`` in place: an APPROVED application the kernel
+        escalates becomes FLAG_REVIEW and goes back to the Screen stage.
+        Returns the kernel's decision record."""
+        candidate_id, job_id = c.candidate_id, j.job_id
+        keyword_score = screen["keyword_score"]
+        keywords_matched = screen["keywords_matched"]
+        coverage = screen["coverage"]
+        sem = screen["sem"]
+        density = screen["density"]
+        decision_status = screen["decision_status"]
+        reason = screen["reason"]
+
         # --- Governance kernel ---
         # The kernel's forensic policies see the same signals and give a verdict;
         # the decision goes to its hash-chained ledger and WAL. The kernel can
@@ -1078,14 +1133,17 @@ class ATS:
             c.stage = "Screen"
             reason += (f" Governance kernel verdict {kernel_verdict} "
                        f"({kernel_record['flag_reason']}): held for human review.")
+            screen["decision_status"] = decision_status
+            screen["reason"] = reason
+        return kernel_record
 
-        if decision_status == "FLAG_REVIEW":
-            self.pending_review.add(candidate_id)
-        else:
-            self.pending_review.discard(candidate_id)
-
-        score = keyword_score
-        c.score = score
+    def _record_decision(self, c: Candidate, j: JobPosting, screen: Dict[str, Any],
+                         kernel_record: Dict[str, Any]) -> None:
+        """Store the immutable decision record and write it to the signed audit trail."""
+        candidate_id, job_id = c.candidate_id, j.job_id
+        score = screen["keyword_score"]
+        decision_status = screen["decision_status"]
+        kernel_verdict = kernel_record["verdict"]
 
         # Create immutable decision record (fixes CRIT-005)
         decision_record = DecisionRecord(
@@ -1093,11 +1151,11 @@ class ATS:
             job_id=job_id,
             score=score,
             decision=decision_status,
-            keywords_matched=keywords_matched,
+            keywords_matched=screen["keywords_matched"],
             evaluated_at=datetime.now(timezone.utc).isoformat(),
             algorithm_version=self.ALGORITHM_VERSION,
-            confidence=confidence,
-            reason=reason,
+            confidence=screen["confidence"],
+            reason=screen["reason"],
             location_distance_miles=c.location_distance_miles,
             kernel_verdict=kernel_verdict,
             kernel_flag_reason=kernel_record["flag_reason"],
@@ -1109,23 +1167,11 @@ class ATS:
             "candidate_id": candidate_id,
             "job_id": job_id,
             "score": score,
-            "similarity": sem.similarity,
+            "similarity": screen["sem"].similarity,
             "decision": decision_status,
             "kernel_verdict": kernel_verdict,
             "kernel_block_hash": kernel_record["block_hash"],
         }))
-
-        # Telemetry for the streaming monitor. FLAG_REVIEW is passed through as
-        # its own outcome; the bias tests leave it out of the gap math.
-        telemetry_candidate = {"id": candidate_id, "location_distance_miles": c.location_distance_miles}
-        telemetry_decision = {
-            "job_id": job_id,
-            "decision": decision_status,
-        }
-
-        # Stream through pipelines
-        self.pipeline_orchestrator.process_hiring_decision(telemetry_candidate, telemetry_decision)
-        return self.governor.monitor.ingest(telemetry_candidate, telemetry_decision)
 
     def calculate_score(self, candidate: Candidate, job: JobPosting) -> float:
         """Calculate score with validation (fixes HIGH-007)."""
