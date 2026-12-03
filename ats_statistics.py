@@ -198,28 +198,7 @@ class StatisticalBiasDetector:
 
         table = [[a_rej, a_keep], [b_rej, b_keep]]
 
-        # Decide the test. Chi-squared relies on expected cell counts >= 5.
-        # Compute expected counts; if any < 5, fall back to Fisher's exact.
-        total = a_n + b_n
-        row_tot = [a_n, b_n]
-        col_tot = [a_rej + b_rej, a_keep + b_keep]
-        expected = [[(row_tot[i] * col_tot[j]) / total for j in range(2)] for i in range(2)]
-        min_expected = min(expected[0] + expected[1])
-
-        if min_expected < 5:
-            odds_ratio, p_value = fisher_exact(table, alternative="two-sided")
-            test_used = "fisher_exact"
-            notes.append(
-                f"Smallest expected cell count {min_expected:.2f} < 5; used Fisher's exact test."
-            )
-            # phi still computable from the observed table for effect size.
-            phi = self._phi(table)
-        else:
-            chi2, p_value, dof, _exp = chi2_contingency(table, correction=True)
-            test_used = "chi2_continuity"
-            phi = math.sqrt(chi2 / total)  # phi == Cramer's V for 2x2
-            # Odds ratio from observed table (Haldane correction if any zero cell).
-            odds_ratio = self._odds_ratio(table)
+        test_used, p_value, phi, odds_ratio = self._run_2x2_test(table, a_n, b_n, notes)
 
         significance = (
             Significance.SIGNIFICANT if p_value < self.alpha else Significance.NOT_SIGNIFICANT
@@ -245,6 +224,38 @@ class StatisticalBiasDetector:
             rate_gap=gap, contingency=table, notes=notes,
             disadvantaged=disadvantaged,
         )
+
+    def _run_2x2_test(
+        self, table: List[List[int]], a_n: int, b_n: int, notes: List[str],
+    ) -> Tuple[str, float, float, Optional[float]]:
+        """Pick and run the test for a 2x2 table: Fisher's exact when any
+        expected cell count is below 5, chi-squared with continuity correction
+        otherwise. Appends a note when Fisher's is used. Returns
+        (test_used, p_value, phi, odds_ratio)."""
+        (a_rej, a_keep), (b_rej, b_keep) = table
+        # Decide the test. Chi-squared relies on expected cell counts >= 5.
+        # Compute expected counts; if any < 5, fall back to Fisher's exact.
+        total = a_n + b_n
+        row_tot = [a_n, b_n]
+        col_tot = [a_rej + b_rej, a_keep + b_keep]
+        expected = [[(row_tot[i] * col_tot[j]) / total for j in range(2)] for i in range(2)]
+        min_expected = min(expected[0] + expected[1])
+
+        if min_expected < 5:
+            odds_ratio, p_value = fisher_exact(table, alternative="two-sided")
+            test_used = "fisher_exact"
+            notes.append(
+                f"Smallest expected cell count {min_expected:.2f} < 5; used Fisher's exact test."
+            )
+            # phi still computable from the observed table for effect size.
+            phi = self._phi(table)
+        else:
+            chi2, p_value, dof, _exp = chi2_contingency(table, correction=True)
+            test_used = "chi2_continuity"
+            phi = math.sqrt(chi2 / total)  # phi == Cramer's V for 2x2
+            # Odds ratio from observed table (Haldane correction if any zero cell).
+            odds_ratio = self._odds_ratio(table)
+        return test_used, p_value, phi, odds_ratio
 
     @staticmethod
     def _phi(table: List[List[int]]) -> float:

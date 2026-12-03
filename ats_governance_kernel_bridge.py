@@ -456,44 +456,11 @@ class ATSGovernorKernel:
         transition_valid, audit_errors = self.auditor.verify_transition(current_state, event)
 
         # 5. If manifest breach (ISOLATE without escalation), force escalation
-        escalation_forced = False
-        if not transition_valid:
-            # Log the escalation event to satisfy the invariant
-            esc_prov = Provenance(
-                actor_id="manifest_enforcer",
-                policy_id="ATS_GOVERNOR_MANIFEST",
-                justification=(
-                    f"Auto-escalation: manifest breach on candidate {signals.candidate_id}. "
-                    f"Errors: {audit_errors}"
-                ),
-            )
-            self.store.append(
-                entity_id=signals.candidate_id,
-                event_type="escalation_logged",
-                delta={"escalation_reason": audit_errors, "forced": True},
-                provenance=esc_prov,
-            )
-            escalation_forced = True
-
-            # Re-verify after escalation
-            current_state = dict(self.runtime.materialize_state(signals.candidate_id))
-            transition_valid, audit_errors = self.auditor.verify_transition(current_state, event)
+        transition_valid, audit_errors, escalation_forced = self._enforce_manifest(
+            signals, event, transition_valid, audit_errors)
 
         # 6. Lyapunov stability tracking
-        # Map ATS metrics into the traffic payload for regime classification.
-        # This lets the Lyapunov classifier detect when the hiring pipeline
-        # itself is behaving anomalously (burst of ISOLATE verdicts, etc.)
-        tp = TrafficPayload(
-            latency=signals.keyword_score,           # repurposed: score as "processing load"
-            # Ranked: against `== ISOLATE`, a HALT scored 0.0 -- the value
-            # ALLOW scores -- so the classifier read the calmest possible
-            # pipeline at the moment the strongest stop was issued.
-            abort_rate=1.0 if verdict_severity(verdict) >= ESCALATION_THRESHOLD else 0.0,
-            reentry_rate=signals.keyword_density,     # density as "reentry signal"
-            load_depth=signals.resume_word_count,
-            determinism_index=signals.semantic_similarity,
-        )
-        regime_status = self.chassis.step(tp)
+        regime_status = self._track_regime(signals, verdict)
 
         # 7. WAL record
         record = {
@@ -520,6 +487,54 @@ class ATSGovernorKernel:
         self.decisions.append(record)
 
         return record
+
+    def _enforce_manifest(self, signals: CandidateSignals, event: NormalizedEvent,
+                          transition_valid: bool, audit_errors: List[str]) -> Tuple[bool, List[str], bool]:
+        """Step 5 of evaluate_candidate. On a manifest breach (ISOLATE without
+        escalation), log a forced escalation and verify the transition again.
+        Returns (transition_valid, audit_errors, escalation_forced)."""
+        escalation_forced = False
+        if not transition_valid:
+            # Log the escalation event to satisfy the invariant
+            esc_prov = Provenance(
+                actor_id="manifest_enforcer",
+                policy_id="ATS_GOVERNOR_MANIFEST",
+                justification=(
+                    f"Auto-escalation: manifest breach on candidate {signals.candidate_id}. "
+                    f"Errors: {audit_errors}"
+                ),
+            )
+            self.store.append(
+                entity_id=signals.candidate_id,
+                event_type="escalation_logged",
+                delta={"escalation_reason": audit_errors, "forced": True},
+                provenance=esc_prov,
+            )
+            escalation_forced = True
+
+            # Re-verify after escalation
+            current_state = dict(self.runtime.materialize_state(signals.candidate_id))
+            transition_valid, audit_errors = self.auditor.verify_transition(current_state, event)
+
+        return transition_valid, audit_errors, escalation_forced
+
+    def _track_regime(self, signals: CandidateSignals, verdict: Verdict) -> Dict[str, Any]:
+        """Step 6 of evaluate_candidate: feed the decision to the Lyapunov
+        stability classifier and return its regime status."""
+        # Map ATS metrics into the traffic payload for regime classification.
+        # This lets the Lyapunov classifier detect when the hiring pipeline
+        # itself is behaving anomalously (burst of ISOLATE verdicts, etc.)
+        tp = TrafficPayload(
+            latency=signals.keyword_score,           # repurposed: score as "processing load"
+            # Ranked: against `== ISOLATE`, a HALT scored 0.0 -- the value
+            # ALLOW scores -- so the classifier read the calmest possible
+            # pipeline at the moment the strongest stop was issued.
+            abort_rate=1.0 if verdict_severity(verdict) >= ESCALATION_THRESHOLD else 0.0,
+            reentry_rate=signals.keyword_density,     # density as "reentry signal"
+            load_depth=signals.resume_word_count,
+            determinism_index=signals.semantic_similarity,
+        )
+        return self.chassis.step(tp)
 
     def replay_audit_trail(self, candidate_id: str) -> List[Dict[str, Any]]:
         """Reconstruct full decision history for a candidate from the ledger."""

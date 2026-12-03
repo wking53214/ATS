@@ -168,31 +168,6 @@
     "attributes": {},
     "category": "naming",
     "confidence": null,
-    "detail": "The parameter `job` is only ever passed a variable named `j`, and `j` is only ever passed to `job` -- 1 call site(s) in ats_governor_fixed.py.\nA one-to-one correspondence is the only case where two names provably denote the same thing: a parameter taking several variables is doing its job, and renaming it would collide with a name legitimately in use. Which of the two should win is yours to pick -- the parameter is the contract, the variable is the caller's local, and neither is automatically right.",
-    "detector": "name_disagreement",
-    "disposition": null,
-    "disposition_note": "",
-    "evidence": {
-      "absolute_file": "/home/user/ATS/ats_governor_fixed.py",
-      "file": "ats_governor_fixed.py",
-      "line_end": null,
-      "line_start": 877,
-      "related_files": [
-        "ats_governor_fixed.py"
-      ],
-      "snippet": null
-    },
-    "first_seen": "2026-09-17T21:41:21.023869+00:00",
-    "id": "ghost-0d1a245e5791",
-    "layer": "mechanical",
-    "severity": "minor",
-    "status": "suppressed",
-    "summary": "`job` and `j` are one value under two names, across 1 file(s)"
-  },
-  {
-    "attributes": {},
-    "category": "naming",
-    "confidence": null,
     "detail": "The parameter `packet` is only ever passed a variable named `ghost_packet`, and `ghost_packet` is only ever passed to `packet` -- 1 call site(s) in ats_gsa_core.py.\nA one-to-one correspondence is the only case where two names provably denote the same thing: a parameter taking several variables is doing its job, and renaming it would collide with a name legitimately in use. Which of the two should win is yours to pick -- the parameter is the contract, the variable is the caller's local, and neither is automatically right.",
     "detector": "name_disagreement",
     "disposition": null,
