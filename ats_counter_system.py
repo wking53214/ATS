@@ -222,7 +222,8 @@ class SyntheticValidationBreaker:
         # to judge, so the pool is reported as acceptable with a zero metric.
         vowel_std = statistics.stdev(vowel_ratios) if len(vowel_ratios) > 1 else 0.0
         if len(vowel_ratios) > 2:
-            if vowel_std < 0.1:  # Very low variance = homogeneity
+            # 0.04, not 0.1: naturally varied names spread about 0.07 to 0.09.
+            if vowel_std < 0.04:  # Very low variance = homogeneity
                 return {
                     "verdict": "APPROVED_POOL_SUSPICIOUSLY_HOMOGENEOUS",
                     "metric": "name_vowel_ratio_stddev",

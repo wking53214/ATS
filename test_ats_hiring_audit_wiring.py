@@ -88,7 +88,7 @@ def test_a_full_batch_writes_one_judged_audit_event_and_the_trail_still_verifies
         assert "no self-reported audit summary" in summary["surfaces"]["audit_report"]["reason"]
         # The known-unreliable homogeneity check is kept, labelled, and not counted.
         pool = summary["surfaces"]["validation"]["approved_pool"]
-        assert pool["known_unreliable"] is True and "strict xfail" in pool["reason"]
+        assert pool["known_unreliable"] is True and "spread of 0.04" in pool["reason"]
         assert summary["counts"]["validation_flags"] == 0
         assert system.audit.verify_integrity()["valid"] is True
     finally:

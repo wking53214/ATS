@@ -371,16 +371,16 @@ class HiringDecisionAuditor:
         }
 
 
-# The approved-pool homogeneity check (SyntheticValidationBreaker, threshold 0.1) is
-# known to flag ordinary, naturally varied name pools. Its threshold is the owner's
-# call and is unchanged; in the live summary its result is kept but labelled, and it
-# is not counted as a finding.
+# The approved-pool homogeneity check (SyntheticValidationBreaker) flagged ordinary,
+# naturally varied name pools at its old threshold of 0.1. Since 2026-12-03 it uses
+# 0.04. In the live summary its result is still kept but labelled, and it is not
+# counted as a finding, until it is shown reliable on real applicant pools.
 APPROVED_POOL_KNOWN_UNRELIABLE = (
     "SyntheticValidationBreaker calls an approved pool homogeneous below a name vowel-ratio "
-    "spread of 0.1; naturally varied names spread about 0.07 to 0.09, so ordinary pools are "
-    "flagged. Recorded by the strict xfail "
+    "spread of 0.04 (0.1 until 2026-12-03, which flagged ordinary pools; naturally varied names "
+    "spread about 0.07 to 0.09). Checked by "
     "test_ats_hiring_decision_auditor.py::test_a_naturally_varied_approved_pool_is_not_called_homogeneous. "
-    "Kept for the record, not counted as a finding."
+    "Not yet shown reliable on real applicant pools: kept for the record, not counted as a finding."
 )
 
 
