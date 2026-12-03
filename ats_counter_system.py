@@ -7,7 +7,7 @@ Detects and defangs adversarial hiring systems by:
 - Making bias visible and prosecutable
 """
 
-from typing import List, Dict
+from typing import Any, Dict, List
 import statistics
 from dataclasses import dataclass
 
@@ -141,31 +141,35 @@ class DecisionFunctionInverter:
         # Exposed for the audit trail: what was tested, not just what fired.
         self.last_test_results = results
 
-        signatures: List[BiasSignature] = []
-        for (bias_type, hidden_factor, predicate, _a, _b), result in zip(COHORT_TESTS, results):
-            if result.significance is not Significance.SIGNIFICANT:
-                continue
-            # The gap is unsigned, so ask who was worse off. A "penalty" and its safeguard apply only when the
-            # tested cohort was rejected more. When the other cohort was, the finding is still reported, under a
-            # neutral name that says who was favoured, with the other cohort's rejected candidates as affected.
-            tested_was_worse_off = result.disadvantaged == _a
-            label = bias_type if tested_was_worse_off else f"{_a}_favoured_over_{_b}"
-            affected = [
-                (c.get("id") if "id" in c else c.get("candidate_id"))
-                for c, d in zip(self.candidate_database, self.decision_database)
-                if predicate(c) == tested_was_worse_off and d.get("decision") == "REJECTED"
-            ]
-            signatures.append(BiasSignature(
-                bias_type=label,
-                affected_candidates=affected,
-                correlation_strength=(result.effect_size or 0.0),   # phi
-                hidden_factor=hidden_factor,
-                evidence_confidence=(result.effect_size or 0.0),
-                p_value=(result.p_value_adjusted
-                         if result.p_value_adjusted is not None
-                         else (result.p_value if result.p_value is not None else 1.0)),
-            ))
-        return signatures
+        return [
+            self._signature_for(cohort_test, result)
+            for cohort_test, result in zip(COHORT_TESTS, results)
+            if result.significance is Significance.SIGNIFICANT
+        ]
+
+    def _signature_for(self, cohort_test: tuple, result: Any) -> BiasSignature:
+        """Turn one SIGNIFICANT cohort test into a BiasSignature."""
+        bias_type, hidden_factor, predicate, _a, _b = cohort_test
+        # The gap is unsigned, so ask who was worse off. A "penalty" and its safeguard apply only when the
+        # tested cohort was rejected more. When the other cohort was, the finding is still reported, under a
+        # neutral name that says who was favoured, with the other cohort's rejected candidates as affected.
+        tested_was_worse_off = result.disadvantaged == _a
+        label = bias_type if tested_was_worse_off else f"{_a}_favoured_over_{_b}"
+        affected = [
+            (c.get("id") if "id" in c else c.get("candidate_id"))
+            for c, d in zip(self.candidate_database, self.decision_database)
+            if predicate(c) == tested_was_worse_off and d.get("decision") == "REJECTED"
+        ]
+        return BiasSignature(
+            bias_type=label,
+            affected_candidates=affected,
+            correlation_strength=(result.effect_size or 0.0),   # phi
+            hidden_factor=hidden_factor,
+            evidence_confidence=(result.effect_size or 0.0),
+            p_value=(result.p_value_adjusted
+                     if result.p_value_adjusted is not None
+                     else (result.p_value if result.p_value is not None else 1.0)),
+        )
 
 
 class SyntheticValidationBreaker:
