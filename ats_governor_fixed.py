@@ -1,7 +1,8 @@
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Optional
+from typing import Callable, List, Dict, Any, Optional
 import collections
+import logging
 import uuid
 import csv
 import json
@@ -11,6 +12,8 @@ import hashlib
 import secrets
 import tempfile
 from ats_oscillation_detector import OscillationDetector
+
+logger = logging.getLogger(__name__)
 
 # =============================================================================
 # 1. CORE DATA STRUCTURES & LOGIFIERS
@@ -933,7 +936,9 @@ class ATS:
     ALGORITHM_VERSION = "v2.0_tfidf_similarity+keyword_coverage"  # Track algorithm version
 
     def __init__(self, signing_key: Optional[str] = None, scorer: Optional[Any] = None,
-                 log_file: Optional[str] = None, wal_path: Optional[str] = None):
+                 log_file: Optional[str] = None, wal_path: Optional[str] = None,
+                 hiring_auditor: bool = True,
+                 audit_report_source: Optional[Callable[[], Optional[Dict[str, Any]]]] = None):
         """
         Every application goes through the governance kernel
         (ats_governance_kernel_bridge.ATSGovernorKernel): its forensic policies
@@ -944,6 +949,14 @@ class ATS:
         no shared default. It comes from ``wal_path``, else the ATS_WAL_PATH
         environment variable, else the audit log's own path with
         ".kernel-wal" added, so it sits beside the audit log the caller chose.
+
+        ``hiring_auditor`` (default on): at every batch boundary of the streaming
+        monitor, run ats_hiring_decision_auditor over this ATS's decision records
+        and write the result to the audit trail as a HIRING_AUDIT_BATCH event. It
+        is read-only and non-authoritative (see ``_run_hiring_audit``).
+        ``audit_report_source``, if given, is called at each boundary for the
+        system's own self-reported audit summary; this demo writes none, so by
+        default that surface is recorded as not run.
         """
         from ats_statistics import SemanticScorer
         from ats_governance_kernel_bridge import ATSGovernorKernel, WAL_PATH_ENV
@@ -962,6 +975,8 @@ class ATS:
         # Drop-in scorer: defaults to lexical TF-IDF; inject EmbeddingScorer for
         # semantic matching without touching any other code.
         self.scorer = scorer or SemanticScorer()
+        self.hiring_auditor_enabled = hiring_auditor
+        self.audit_report_source = audit_report_source
 
     def close(self):
         """Close the kernel's WAL file."""
@@ -1024,7 +1039,10 @@ class ATS:
 
         # Stream through pipelines
         self.pipeline_orchestrator.process_hiring_decision(telemetry_candidate, telemetry_decision)
-        return self.governor.monitor.ingest(telemetry_candidate, telemetry_decision)
+        batch = self.governor.monitor.ingest(telemetry_candidate, telemetry_decision)
+        if batch is not None and self.hiring_auditor_enabled:
+            self._run_hiring_audit(batch.get("batch_number"))
+        return batch
 
     def _screen_application(self, c: Candidate, j: JobPosting) -> Dict[str, Any]:
         """Score the application and make the first decision, before the kernel.
@@ -1172,6 +1190,51 @@ class ATS:
             "kernel_verdict": kernel_verdict,
             "kernel_block_hash": kernel_record["block_hash"],
         }))
+
+    def _hiring_audit_records(self):
+        """Candidates and decisions for the auditor, from memory: the fields its checks
+        read (id, name, distance; job, decision, score), nothing else."""
+        candidates = [
+            {"id": c.candidate_id, "name": c.name,
+             "location_distance_miles": c.location_distance_miles}
+            for c in self.candidates.values()
+        ]
+        decisions = [
+            {"candidate_id": d.candidate_id, "job_id": d.job_id,
+             "decision": d.decision, "score": d.score}
+            for d in self.decision_records.values()
+        ]
+        return candidates, decisions
+
+    def _run_hiring_audit(self, batch_number: Optional[int]) -> None:
+        """Run the hiring decision auditor once and record the result.
+
+        Read-only: it runs after the decision is made, logged and streamed, reads
+        only in-memory records, and its only write is one audit-trail event
+        (HIRING_AUDIT_BATCH, or HIRING_AUDIT_FAILED if it raised). Nothing reads
+        that event back; no decision, score, stage or kernel verdict depends on it,
+        and nothing goes to the governance kernel. A failure is logged and recorded,
+        never raised into apply_to_job.
+        """
+        try:
+            from ats_hiring_decision_auditor import HiringDecisionAuditor, live_batch_summary
+            candidates, decisions = self._hiring_audit_records()
+            report = self.audit_report_source() if self.audit_report_source else None
+            result = HiringDecisionAuditor().audit(candidates, decisions, report)
+            summary = live_batch_summary(result, batch_number=batch_number,
+                                         audit_report_supplied=report is not None)
+            self.audit.log("HIRING_AUDIT_BATCH", json.dumps(summary, sort_keys=True, default=str),
+                           severity="WARN" if summary["status"] == "FINDINGS" else "INFO")
+        except Exception as exc:
+            logger.exception("hiring decision auditor failed at batch %s", batch_number)
+            try:
+                self.audit.log("HIRING_AUDIT_FAILED", json.dumps({
+                    "authoritative": False,
+                    "batch_number": batch_number,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }, sort_keys=True), severity="WARN")
+            except Exception:
+                logger.exception("could not record HIRING_AUDIT_FAILED at batch %s", batch_number)
 
     def calculate_score(self, candidate: Candidate, job: JobPosting) -> float:
         """Calculate score with validation (fixes HIGH-007)."""

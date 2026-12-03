@@ -32,9 +32,14 @@ confidence formula (gap * 1.5) were not ported.
 
 What the output is: counts, test results and the records they were computed from.
 A finding is a statistical association in this batch. It is not a determination of
-intent or of a cause, and nothing here establishes legal compliance. Nothing in ATS
-calls this module yet: it is a library. `records_from_saved_ats` reads the file
-`ATS.save_json` writes, so it can be run on the demo ATS's own decisions.
+intent or of a cause, and nothing here establishes legal compliance.
+
+Where it runs: the demo `ATS.apply_to_job` calls it at every batch boundary of the
+streaming monitor (see `ATS._run_hiring_audit`), on the ATS's in-memory decision
+records, and writes `live_batch_summary` of the result to the ATS's CryptoAuditTrail
+as a HIRING_AUDIT_BATCH event. That event is non-authoritative: nothing reads it
+back, and it changes no decision, score or kernel verdict. `records_from_saved_ats`
+reads the file `ATS.save_json` writes, for running it after the fact.
 
 Limitations:
   - The borderline check compares two separate tests (near the threshold, away
@@ -364,3 +369,96 @@ class HiringDecisionAuditor:
             "note": ("Statistical associations in this batch. Not a determination of intent or cause, "
                      "and not a legal finding."),
         }
+
+
+# The approved-pool homogeneity check (SyntheticValidationBreaker, threshold 0.1) is
+# known to flag ordinary, naturally varied name pools. Its threshold is the owner's
+# call and is unchanged; in the live summary its result is kept but labelled, and it
+# is not counted as a finding.
+APPROVED_POOL_KNOWN_UNRELIABLE = (
+    "SyntheticValidationBreaker calls an approved pool homogeneous below a name vowel-ratio "
+    "spread of 0.1; naturally varied names spread about 0.07 to 0.09, so ordinary pools are "
+    "flagged. Recorded by the strict xfail "
+    "test_ats_hiring_decision_auditor.py::test_a_naturally_varied_approved_pool_is_not_called_homogeneous. "
+    "Kept for the record, not counted as a finding."
+)
+
+
+def _judged(rows: List[Dict[str, Any]]) -> bool:
+    return any(r.get("significance") not in (None, "INSUFFICIENT_DATA") for r in rows)
+
+
+def live_batch_summary(result: Dict[str, Any], batch_number: Optional[int] = None,
+                       audit_report_supplied: bool = False) -> Dict[str, Any]:
+    """What the live ATS writes to its audit trail for one HiringDecisionAuditor run.
+
+    `status` is one of:
+      NOT_JUDGED   no surface had enough data to test (below MIN_COHORT_N per cohort,
+                   no scores, no report). This is never reported as clean.
+      FINDINGS     at least one counted finding on a judged surface.
+      NO_FINDINGS_IN_JUDGED_TESTS
+                   some surface was judged and found nothing. Surfaces not judged are
+                   listed as such; nothing is said about them.
+    The approved-pool homogeneity result is kept, labelled known_unreliable, and not
+    counted (see APPROVED_POOL_KNOWN_UNRELIABLE).
+    """
+    scoring_rows = result["scoring"]["tests"]
+    border = result["borderline"]
+    border_rows = [row for pair in border.get("tests", []) for row in pair.values()]
+    validation = result["validation"]
+    circularity = validation.get("circularity")
+    pool = dict(validation.get("approved_pool") or {}, known_unreliable=True,
+                reason=APPROVED_POOL_KNOWN_UNRELIABLE)
+
+    surfaces = {
+        "scoring": {
+            "judged": _judged(scoring_rows),
+            "tests": scoring_rows,
+            "findings": result["scoring"]["signatures"],
+        },
+        "borderline": {
+            "judged": bool(border.get("ran")) and _judged(border_rows),
+            "ran": bool(border.get("ran")),
+            "near_threshold_decisions": border.get("near_threshold_decisions"),
+            "clear_decisions": border.get("clear_decisions"),
+            "findings": border.get("findings", []),
+            **({} if border.get("ran") else {"reason": border.get("reason")}),
+        },
+        "validation": {
+            "judged": circularity is not None,
+            "circularity": circularity if circularity is not None else
+            "not run: no reported validation accuracy",
+            "approved_pool": pool,
+        },
+        "audit_report": {
+            "judged": audit_report_supplied,
+            "contradictions": result["audit_report"],
+            **({} if audit_report_supplied else
+               {"reason": "not run: no self-reported audit summary was supplied"}),
+        },
+    }
+    circ_flag = int(isinstance(circularity, dict)
+                    and circularity.get("verdict") == "SUSPICIOUS_VALIDATION_LOOP_DETECTED")
+    counts = {
+        "decisions": result["counts"]["decisions"],
+        "held_for_review": result["counts"]["held_for_review"],
+        "scoring_findings": result["counts"]["scoring_findings"],
+        "borderline_findings": result["counts"]["borderline_findings"],
+        "validation_flags": circ_flag,
+        "audit_report_contradictions": result["counts"]["audit_report_contradictions"],
+    }
+    found = sum(v for k, v in counts.items() if k not in ("decisions", "held_for_review"))
+    if not any(s["judged"] for s in surfaces.values()):
+        status = "NOT_JUDGED"
+    elif found:
+        status = "FINDINGS"
+    else:
+        status = "NO_FINDINGS_IN_JUDGED_TESTS"
+    return {
+        "authoritative": False,
+        "batch_number": batch_number,
+        "status": status,
+        "counts": counts,
+        "surfaces": surfaces,
+        "note": result["note"],
+    }
