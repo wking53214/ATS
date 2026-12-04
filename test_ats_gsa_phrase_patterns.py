@@ -5,7 +5,7 @@ The patterns had lost a backslash: words were joined with r"s+" (one or more let
 contain the right run of "s" matched instead. These tests pin the whitespace join.
 """
 
-from ats_gsa_core import SkillOntology
+from ats_gsa_core import AuditLogger, ResumeSubstanceValidator, SkillOntology, SystemConfig
 
 
 def test_two_word_skill_matches_across_varied_whitespace():
@@ -29,3 +29,23 @@ def test_word_containing_ss_is_not_read_as_a_phrase():
     onto = SkillOntology({"Toy": ["mis step"]})
     assert onto.extract("one misstep, then a missstep") == (set(), {}, {})
     assert onto.extract("a mis step")[0] == {"Toy"}
+
+
+def _validator(filler=None):
+    cls = ResumeSubstanceValidator
+    if filler is not None:
+        cls = type("_Validator", (ResumeSubstanceValidator,), {"FILLER_PHRASES": filler})
+    return cls(AuditLogger(clock=lambda: 0.0), SkillOntology(), SystemConfig())
+
+
+def test_filler_phrases_are_counted():
+    report = _validator().assess("Team  player and highly\tmotivated self starter.")
+    # 7 words, all three filler phrases (2 words each) found: 6 / 7.
+    assert report["word_count"] == 7
+    assert report["filler_ratio"] == round(6 / 7, 3)
+
+
+def test_filler_phrase_not_matched_inside_a_word_with_ss():
+    validator = _validator(["mis step"])
+    assert validator.assess("one misstep")["filler_ratio"] == 0.0
+    assert validator.assess("one mis step")["filler_ratio"] == round(2 / 3, 3)

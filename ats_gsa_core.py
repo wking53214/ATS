@@ -196,7 +196,7 @@ class ResumeSubstanceValidator:
         self.config = config
         self._filler_rx = []
         for p in self.FILLER_PHRASES:
-            pat = r"(?<![A-Za-z0-9_])" + r"s+".join(re.escape(w) for w in p.split()) + r"(?![A-Za-z0-9_])"
+            pat = r"(?<![A-Za-z0-9_])" + r"\s+".join(re.escape(w) for w in p.split()) + r"(?![A-Za-z0-9_])"
             self._filler_rx.append((p, re.compile(pat)))
 
     def assess(self, resume_text: str) -> Dict[str, Any]:
