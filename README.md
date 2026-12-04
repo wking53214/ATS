@@ -110,6 +110,7 @@ EXECUTED 2026-11-15 (Python 3.13): 123 passed, 1 skipped. The skip is the CNS co
 
 - Start at `ats_seam_inventory.md` (observed versus documented versus no evidence), not the package list.
 - `ats_threat_model.md`, `ATS_OSCILLATION_DETECTION.md`
+- `benchmarks/README.md`: the WorstATS benchmark, frozen synthetic data the detectors are tested against
 - `PROVENANCE.md`, `STACK.md`, `NOTICE`
 
 Maintainer: William N. King.
