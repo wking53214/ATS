@@ -144,7 +144,7 @@ class SkillOntology:
         self._compiled: List[Tuple[str, str, re.Pattern]] = []
         for canon, phrases in self.map.items():
             for p in phrases:
-                pat = r"(?<![A-Za-z0-9_])" + r"s+".join(re.escape(w) for w in p.split()) + r"(?![A-Za-z0-9_])"
+                pat = r"(?<![A-Za-z0-9_])" + r"\s+".join(re.escape(w) for w in p.split()) + r"(?![A-Za-z0-9_])"
                 self._compiled.append((canon, p, re.compile(pat)))
 
     @staticmethod
