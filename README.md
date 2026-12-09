@@ -12,7 +12,7 @@ Status: demo. Flat Python modules, not a package. Last checked 2026-12-09 on `ma
 - **What it does not own.** Enforcement, authorization, authentication, or any real hiring decision. HALT does not pause a real ATS. It does not share a ledger with sentinel_os.
 - **Depends on.** numpy, scipy, scikit-learn. Optionally CNS v4.4.0 (`requirements-cns.txt`) for the binding connector only.
 - **Depended on by.** UNKNOWN. No consumer was found or inspected.
-- **Verified versus declared.** The CNS connector is optional and tested in CI with CNS installed; nothing else here imports CNS (`test_ats_cns_independence.py` checks this with CNS blocked). The ≡TACK `STACK.md` names observe-perceive as a hub; no import links them (INSPECTED). Kafka, Slack and PagerDuty appear in operations docs with zero code.
+- **Verified versus declared.** The CNS connector is optional and tested in CI with CNS installed; nothing else here imports CNS (`test_ats_cns_independence.py` checks this with CNS blocked). The ≡TACK `STACK.md` names observe-perceive as a hub; no import links them (INSPECTED). Slack and PagerDuty are named as operational endpoints in `ats_seam_inventory.md` with no local implementation; Kafka appears nowhere in this repository.
 - **Governance and control design.** None of its output is authoritative. The connector only binds a finding to a CNS verdict issued elsewhere. It maps no ATS finding to a CNS outcome and invents no verdict semantics.
 
 ## Scope and exclusions
@@ -75,7 +75,7 @@ It binds the counter audit (`CounterATS.audit_adversarial_system`) and the evide
 
 - No default HMAC key, since commit `18cc2cb` (2026-11-16). `CryptoAuditTrail` (and so `ATS` and `ATSGovernorProduction`) raises `ValueError` unless a `signing_key` is passed or `AUDIT_KEY` is set, and refuses a blank key and the key this repo once published as its default. It also needs a log path (`log_file` or `ATS_AUDIT_LOG_PATH`); the bridge's write-ahead log needs `wal_path` or `ATS_WAL_PATH` and no longer defaults to a shared `/tmp` file. The `ATS` class takes `wal_path` too; with neither set it puts the WAL beside the audit log (`<audit log>.kernel-wal`), owner-only. EXECUTED 2026-11-19 for the key and log-path refusals. Before that commit the default key was used and the HMAC proved nothing.
 - An HMAC with a shared key is integrity checking. It is not authentication of who wrote an entry.
-- No threat model is established as tested. `ats_threat_model.md` exists; its claims are not verified here (UNKNOWN).
+- No threat model is established as tested against a real system. `ats_threat_model.md` exists; its claims are not verified here (UNKNOWN). `benchmarks/README.md` does run the existing detectors against synthetic data with patterns AP-1 to AP-9 planted from that model (some outcomes are recorded gaps); that shows a detector reacts to a planted pattern and supports no claim about a real system.
 
 ## Install and quick start
 
