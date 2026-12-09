@@ -4,12 +4,15 @@ Hiring bias-detection **demonstration** for ≡TACK. It shows domain-independent
 
 Status: demo. Flat Python modules, not a package. Last checked 2026-12-09 on `main` at `63c0402` (after PRs #31, the long-function split, #32, the hiring decision auditor wired into `ATS.apply_to_job`, and #33, the 0.04 homogeneity threshold). This repo's history was rewritten after the 2026-11-15 review, which used commit `770aab9` (its twin is `bfcd03b`). License: Apache-2.0 (`LICENSE`).
 
+Contents: [Role](#role-within-tack), [Scope](#scope-and-exclusions), [Capabilities](#core-implemented-capabilities), [Domain warning](#domain-warning-automated-decisions), [Architecture](#architecture), [Interfaces](#interfaces), [Security](#security-and-trust), [Install](#install-and-quick-start), [Testing](#testing-and-verification), [Limitations](#known-limitations-and-outstanding-work), [Documentation](#documentation).
+
 ## Role Within ≡TACK
 
 - **What it is.** A specialized inlet and domain demo: governance ideas (bias auditing, hash-chained audit trail, policy kernel) shown on hiring decisions.
 - **What it owns.** Its own bias measurements (geographic, employment-volatility, name-proxy, remote-work gaps), its own audit trail, and a trimmed in-tree copy of a policy kernel (`gov4_kernel.py`; four parts were left out, see Known limitations).
 - **What it contributes.** A worked example of the same governance ideas in a second domain. Parallel in concept to `interconnected_delta` fairness. No import in either direction.
 - **What it does not own.** Enforcement, authorization, authentication, or any real hiring decision. HALT does not pause a real ATS. It does not share a ledger with sentinel_os.
+- **Benchmark.** `benchmarks/README.md` (the WorstATS benchmark) runs the existing detectors against frozen synthetic data; see Security and trust for what that does and does not show.
 - **Depends on.** numpy, scipy, scikit-learn. Optionally CNS v4.4.0 (`requirements-cns.txt`) for the binding connector only.
 - **Depended on by.** UNKNOWN. No consumer was found or inspected.
 - **Verified versus declared.** The CNS connector is optional and tested in CI with CNS installed; nothing else here imports CNS (`test_ats_cns_independence.py` checks this with CNS blocked). The ≡TACK `STACK.md` names observe-perceive as a hub; no import links them (INSPECTED). Slack and PagerDuty are named as operational endpoints in `ats_seam_inventory.md` with no local implementation; Kafka appears nowhere in this repository.
@@ -64,6 +67,19 @@ Multiple independent hash chains start from different `GENESIS` values. They are
 
 - `BiasSignature{bias_type, affected_candidates, correlation_strength, hidden_factor, evidence_confidence, p_value}`; `CandidateSignals`; `NormalizedEvent`; audit events with `previous_hash`, `hash`, `hmac`.
 - Consumed: nothing external by default.
+
+### Entry points and environment variables
+
+Each of these modules has a `__main__` demo that runs on synthetic data (checked 2026-12-09, each exits 0): `python3 ats_counter_system.py` (batch audit), `python3 ats_governor_fixed.py` (streaming governor and the `ATS` demo), `ats_gsa_core.py`, `ats_governance_kernel_bridge.py`, `ats_statistics.py`, `ats_embeddings.py`. Nothing is installed as a command.
+
+| Variable | Used by | Effect |
+|---|---|---|
+| `AUDIT_KEY` | `CryptoAuditTrail`, the `ats_governor_fixed.py` demo | HMAC signing key. Required unless `signing_key` is passed. The demo makes a random one for the run if it is unset. |
+| `ATS_AUDIT_LOG_PATH` | `CryptoAuditTrail`, the demo | Audit log location. Required unless `log_file` is passed. The demo makes a private temporary directory if it is unset. |
+| `ATS_WAL_PATH` | the kernel bridge, `ATS` | Write-ahead log location. Without it `ATS` uses `<audit log>.kernel-wal`. |
+| `ATS_REQUIRE_CNS` | tests only | Set to `1` to fail, not skip, the CNS connector test when `cns` is missing. |
+
+Legacy labels: names that say "Production" (the class `ATSGovernorProduction`, the `production_pipeline_audit` key, the "PRODUCTION ENFORCEMENT SUMMARY" banner the demo prints) are old labels. They do not mean the code is ready for production use; see the domain warning above.
 
 ### Optional CNS connection
 
