@@ -3,6 +3,8 @@
 Ledger item S35-104. A deliberately "worst" hiring system, kept as frozen data, that the existing auditors in
 this repository must catch.
 
+The root [README](../README.md) describes the repository this benchmark belongs to.
+
 ## What it is
 
 `worst_ats_fixture.json` holds twelve scenarios. Each is a batch of fictional candidates, pre-made decisions with
