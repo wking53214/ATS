@@ -24,7 +24,7 @@ Does not sit inside Greenhouse, Lever or Workday. Does not produce court-admissi
 
 ## Core implemented capabilities
 
-IMPLEMENTED (tests passed in GitHub CI run 48407303890 at `9b9b5f3`, 2026-12-09, which covers every row below; this is not an audit of correctness):
+IMPLEMENTED (tests passed in GitHub CI run 48407303890 at `9b9b5f3`, 2026-12-09; no test imports `ats_embeddings.py`, so that row is not exercised by them; this is not an audit of correctness):
 
 | File | Role |
 |---|---|
