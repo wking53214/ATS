@@ -7,6 +7,8 @@
 > (`ATS/2026-12-01-legal-claim-guides/`). Also on 2026-12-01 `ATS.apply_to_job` began calling C3
 > (`ATSGovernorKernel.evaluate_candidate`), and C3's module documentation no longer lists the C19 files as its
 > dependencies; it imports only `gov4_kernel`.
+> The two PDFs listed as C14 and C15 were removed after the 2026-11-15 review (see `PROVENANCE.md`).
+> This inventory is historical and superseded: for what the code does now, read `README.md`.
 
 # ATS Seam Inventory (v1)
 
