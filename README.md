@@ -13,7 +13,7 @@ Contents: [Role](#role-within-tack), [Scope](#scope-and-exclusions), [Capabiliti
 - **What it contributes.** A worked example of the same governance ideas in a second domain. Parallel in concept to `interconnected_delta` fairness. No import in either direction.
 - **What it does not own.** Enforcement, authorization, authentication, or any real hiring decision. HALT does not pause a real ATS. It does not share a ledger with sentinel_os.
 - **Benchmark.** `benchmarks/README.md` (the WorstATS benchmark) runs the existing detectors against frozen synthetic data; see Security and trust for what that does and does not show.
-- **Depends on.** numpy, scipy, scikit-learn. Optionally CNS v4.4.0 (`requirements-cns.txt`) for the binding connector only.
+- **Depends on.** numpy, scipy, scikit-learn. Optionally CNS v4.5.1 (`requirements-cns.txt`) for the binding connector only.
 - **Depended on by.** UNKNOWN. No consumer was found or inspected.
 - **Verified versus declared.** The CNS connector is optional and tested in CI with CNS installed; nothing else here imports CNS (`test_ats_cns_independence.py` checks this with CNS blocked). The ≡TACK `STACK.md` names observe-perceive as a hub; no import links them (INSPECTED). Slack and PagerDuty are named as operational endpoints in `ats_seam_inventory.md` with no local implementation. There is no message-bus integration.
 - **Governance and control design.** None of its output is authoritative. The connector only binds a finding to a CNS verdict issued elsewhere. It maps no ATS finding to a CNS outcome and invents no verdict semantics.
