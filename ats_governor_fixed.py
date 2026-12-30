@@ -11,7 +11,6 @@ import hmac
 import hashlib
 import secrets
 import tempfile
-from ats_oscillation_detector import OscillationDetector
 
 logger = logging.getLogger(__name__)
 
@@ -37,9 +36,6 @@ class AuditEvent:
     details: Dict[str, Any]
     action_required: bool = False
 
-
-# Fields attached to an event after hashing/signing; excluded from verification.
-UNSIGNED_DIAGNOSTIC_FIELDS = ("oscillation_detected",)
 
 # Environment variable naming the audit log file when no log_file is passed.
 AUDIT_LOG_PATH_ENV = "ATS_AUDIT_LOG_PATH"
@@ -81,9 +77,6 @@ def _open_private_append(path: str):
 class CryptoAuditTrail:
     """Cryptographically secured audit trail with hash chain and HMAC signatures.
 
-    Includes non-authoritative oscillation detection to identify repeated events.
-    Oscillation is a diagnostic signal only; it does not modify decisions or policy.
-
     The signing key comes from ``signing_key`` or, failing that, the AUDIT_KEY
     environment variable. There is no built-in key: with neither set the
     constructor raises ValueError, because a key printed in the source lets
@@ -113,7 +106,6 @@ class CryptoAuditTrail:
             )
         self.current_hash = hashlib.sha256(b"GENESIS").hexdigest()
         self.sequence_number = 0
-        self.oscillation_detector = OscillationDetector(max_history=64)
         self._ensure_log_exists()
 
     def _ensure_log_exists(self):
@@ -122,20 +114,11 @@ class CryptoAuditTrail:
 
     def log(self, event_type: str, details: str, severity: str = "INFO") -> str:
         """
-        Log event with hash chain, HMAC signature, and oscillation detection.
-
-        Oscillation detection is non-authoritative: it identifies repeated
-        normalized events but does not modify governance, decisions, or policy.
+        Log event with hash chain and HMAC signature.
 
         Returns: event hash for verification.
         """
         self.sequence_number += 1
-
-        # Check for oscillation (repeated normalized event)
-        oscillation_detected = self.oscillation_detector.observe(
-            f"{event_type}:{details}",
-            event_type=event_type
-        )
 
         event = {
             "sequence": self.sequence_number,
@@ -160,12 +143,6 @@ class CryptoAuditTrail:
         # Add hash and signature to event
         event["hash"] = event_hash
         event["hmac"] = event_hmac
-
-        # Diagnostic signal is attached AFTER hashing/signing: the hashed and
-        # signed payload is identical to what it was before oscillation
-        # detection existed, so provenance semantics are unchanged. The flag
-        # is advisory and is deliberately outside the signed content.
-        event["oscillation_detected"] = oscillation_detected
 
         # Write to disk immediately (write-ahead log)
         with _open_private_append(self.log_file) as f:
@@ -197,7 +174,7 @@ class CryptoAuditTrail:
             
             # Verify HMAC
             event_copy = {k: v for k, v in event.items()
-                          if k not in ("hash", "hmac", *UNSIGNED_DIAGNOSTIC_FIELDS)}
+                          if k not in ("hash", "hmac")}
             event_json = json.dumps(event_copy, sort_keys=True)
             expected_hmac = hmac.new(
                 self.signing_key.encode(),
@@ -225,23 +202,10 @@ class CryptoAuditTrail:
             "total_events": len(self.events)
         }
 
-    def reset_oscillation_detector(self):
-        """
-        Reset oscillation detector history. Call this at batch boundaries
-        (e.g., start of a new hiring round or audit session) to prevent
-        cross-session contamination.
-        """
-        self.oscillation_detector.reset()
-
-    def get_oscillation_diagnostics(self) -> Dict[str, Any]:
-        """Get diagnostic information about oscillation patterns in this audit trail."""
-        return self.oscillation_detector.get_diagnostics()
-
     def print_all(self):
         """Print audit trail."""
         for e in self.events:
-            oscillation_marker = " [OSCILLATION]" if e.get("oscillation_detected") else ""
-            print(f"[{e['timestamp']}] {e['event_type']} (seq={e['sequence']}): {e['details']}{oscillation_marker}")
+            print(f"[{e['timestamp']}] {e['event_type']} (seq={e['sequence']}): {e['details']}")
 
 
 @dataclass

@@ -107,7 +107,7 @@ def test_audit_key_is_used_when_no_key_is_passed(tmp_path, monkeypatch):
     trail = CryptoAuditTrail(log_file=str(tmp_path / "trail.log"))
     trail.log("DECISION", "APPROVED")
     event = trail.events[0]
-    payload = {k: v for k, v in event.items() if k not in ("hash", "hmac", "oscillation_detected")}
+    payload = {k: v for k, v in event.items() if k not in ("hash", "hmac")}
     expected = hmac.new(key.encode(), json.dumps(payload, sort_keys=True).encode(), hashlib.sha256).hexdigest()
     assert event["hmac"] == expected
 

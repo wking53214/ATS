@@ -35,7 +35,6 @@ IMPLEMENTED (tests passed in GitHub CI run 48407303890 at `9b9b5f3`, 2026-12-09;
 | `ats_governance_kernel_bridge.py` | Called by `ATS.apply_to_job` for every application: forensic policies, hash-chained ledger entry, WAL record |
 | `gov4_kernel.py` | Trimmed in-tree EventStore and PolicyVM; `Verdict` is ALLOW, THROTTLE, ISOLATE or HALT |
 | `ats_gsa_core.py` | Scoring core; thresholds `approve_threshold=0.75`, `reject_floor=0.20` |
-| `ats_oscillation_detector.py` | Reports oscillation. Non-authoritative. |
 | `ats_hiring_decision_auditor.py` | Batch audit over four surfaces (scoring, validation, near-threshold decisions, the system's own audit report). Reuses `ats_counter_system` and `ats_statistics`; adds a near-threshold check (threat model AP-8) and two report checks. Wired into the demo `ATS.apply_to_job` at each streaming-monitor batch boundary; it writes a non-authoritative `HIRING_AUDIT_BATCH` event to the audit trail. `records_from_saved_ats` reads `ATS.save_json` output for after-the-fact runs |
 | `ats_cns_connector.py` | Optional CNS binding (below) |
 
@@ -126,7 +125,7 @@ EXECUTED 2026-11-15 (Python 3.13): 123 passed, 1 skipped. The skip is the CNS co
 ## Documentation
 
 - Start at this README's capabilities table. `ats_seam_inventory.md` (observed versus documented versus no evidence) is a historical inventory; its own banner says its labels were not re-checked, and it still lists removed and withdrawn files.
-- `ats_threat_model.md`, `ATS_OSCILLATION_DETECTION.md`
+- `ats_threat_model.md`
 - `benchmarks/README.md`: the WorstATS benchmark, frozen synthetic data the detectors are tested against
 - `PROVENANCE.md`, `STACK.md`, `NOTICE`
 
