@@ -250,33 +250,6 @@ def _make_synthetic_alignment_policy() -> Policy:
     return Policy("synthetic_alignment_detector", predicate, action)
 
 
-def _make_geographic_anomaly_policy() -> Policy:
-    """
-    GEOGRAPHIC ANOMALY: Very distant candidate who scored perfectly.
-    Not necessarily fraud, but statistically unusual enough to flag.
-    
-    Predicate: distance > 200 AND coverage == 1.0
-    Action: Set verdict to THROTTLE.
-    """
-    def predicate(state: Dict[str, Any]) -> bool:
-        sig = state.get("_pending_signals")
-        if not sig:
-            return False
-        return (
-            sig.get("location_distance_miles", 0) > 200
-            and sig.get("keyword_coverage", 0) >= 1.0
-        )
-
-    def action(state: Dict[str, Any]) -> Dict[str, Any]:
-        out = dict(state)
-        if verdict_severity(out.get("verdict")) < VERDICT_SEVERITY[Verdict.THROTTLE]:
-            out["verdict"] = Verdict.THROTTLE.name
-            out["flag_reason"] = "geographic_anomaly_perfect_score"
-        return out
-
-    return Policy("geographic_anomaly_detector", predicate, action)
-
-
 def resolve_verdict(vm_result: Dict[str, Any]) -> Tuple[Verdict, str]:
     """The policy VM's verdict as a member, with the reason to record.
 
@@ -303,7 +276,6 @@ def build_forensic_policy_vm() -> PolicyVM:
         _make_stuffing_policy(),
         _make_low_confidence_policy(),
         _make_synthetic_alignment_policy(),
-        _make_geographic_anomaly_policy(),
     ])
 
 
@@ -650,10 +622,10 @@ if __name__ == "__main__":
         )
         test_cases.append((s, label))
 
-    # 21-25: Geographic anomaly (should THROTTLE via geographic_anomaly)
+    # 21-25: Far-away full matches (should ALLOW: distance is not a policy input)
     for i in range(5):
         s, label = _make_signals(
-            f"geo-anomaly-{i}", job_id,
+            f"far-match-{i}", job_id,
             keyword_score=50, coverage=1.0, similarity=0.40,
             density=0.12, decision="APPROVED", confidence="high",
             distance=500, word_count=280,

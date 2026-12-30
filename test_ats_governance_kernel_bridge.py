@@ -22,7 +22,6 @@ import pytest
 from ats_governance_kernel_bridge import (
     ATSGovernorKernel,
     CandidateSignals,
-    _make_geographic_anomaly_policy,
     _make_low_confidence_policy,
     isolate_requires_escalation,
     resolve_verdict,
@@ -71,12 +70,10 @@ def test_allow_is_not_a_breach():
     assert ok is True
 
 
-# -------------------------------------------------------- the two policies
+# ---------------------------------------------------------- the policy guard
 
 @pytest.mark.parametrize("make_policy,state", [
     (_make_low_confidence_policy, {"confidence": "low"}),
-    (_make_geographic_anomaly_policy,
-     {"location_distance_miles": 500, "keyword_coverage": 1.0}),
 ])
 def test_a_policy_does_not_downgrade_a_more_severe_verdict(make_policy, state):
     """Both guards read `!= ISOLATE` and meant "is not already worse". A
@@ -90,8 +87,6 @@ def test_a_policy_does_not_downgrade_a_more_severe_verdict(make_policy, state):
 
 @pytest.mark.parametrize("make_policy,state", [
     (_make_low_confidence_policy, {"confidence": "low"}),
-    (_make_geographic_anomaly_policy,
-     {"location_distance_miles": 500, "keyword_coverage": 1.0}),
 ])
 def test_a_policy_still_throttles_an_allow(make_policy, state):
     """The control: the guard must still let the policy do its job."""
@@ -171,3 +166,16 @@ def test_a_halt_registers_as_an_abort_not_a_calm_pipeline(tmp_path, monkeypatch)
     kernel.evaluate_candidate(_signals())
 
     assert seen["abort_rate"] == 1.0
+
+
+def test_distance_alone_does_not_change_the_kernel_record(tmp_path):
+    """A far-away full match gets the same verdict and reason as a near one.
+    The removed geographic policy labelled it an anomaly in the ledger."""
+    records = []
+    for miles in (5.0, 500.0):
+        kernel = ATSGovernorKernel(wal_path=str(tmp_path / f"wal-{int(miles)}.log"))
+        records.append(kernel.evaluate_candidate(
+            _signals(keyword_coverage=1.0, location_distance_miles=miles)))
+    near, far = records
+    assert (far["verdict"], far["flag_reason"]) == (near["verdict"], near["flag_reason"])
+    assert far["verdict"] == Verdict.ALLOW.name

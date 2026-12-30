@@ -341,10 +341,10 @@ NAME: Forensic policy registration and evaluation
 TYPE: TRUST; secondary CONTROL [OBSERVED]
 SIDE A: C3 / policy factory functions [OBSERVED]
 SIDE B: C17 / PolicyVM [OBSERVED]
-WHAT CROSSES: Four policy objects cross into PolicyVM construction: keyword stuffing, low confidence, synthetic alignment, and geographic anomaly. [OBSERVED]
+WHAT CROSSES: Three policy objects cross into PolicyVM construction: keyword stuffing, low confidence, and synthetic alignment. [OBSERVED] A fourth, geographic anomaly, was removed on 2026-12-30.
 CONTRACT: The factories define ISOLATE or THROTTLE outcomes for their listed predicates, with some branches preserving an existing ISOLATE verdict. [OBSERVED]
 ENFORCEMENT: Policy object construction in C3 and PolicyVM construction/evaluation in C17. [OBSERVED]
-LOCATION: ats_governance_kernel_bridge.py, make_keyword_stuffing_policy, make_low_confidence_policy, make_synthetic_alignment_policy, make_geo_anomaly_policy, build_forensic_policy_vm. [OBSERVED]
+LOCATION: ats_governance_kernel_bridge.py, make_keyword_stuffing_policy, make_low_confidence_policy, make_synthetic_alignment_policy, build_forensic_policy_vm. [OBSERVED]
 ORIGIN: C3's module docstring calls these policies forensic policies; no separate source requirement is identified. [DOCUMENTED]
 DEPENDS ON: S19, S40 [OBSERVED]
 FAILURE MODE: If PolicyVM construction or evaluation is unavailable, no bridge verdict is produced; policy priority or composition behavior is not locally determinable. [OBSERVED]
