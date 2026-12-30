@@ -17,8 +17,9 @@ WHAT IT DOES vs WHAT IT DOES NOT
   + Per-requirement semantic matching. Each required skill is matched against
     the resume by meaning, producing an interpretable result: "semantically
     matched 4 of 5 requirements", with the per-requirement scores exposed.
-  + Pluggable backend. sentence-transformers (local), OpenAI, Voyage, or any
-    callable that maps texts -> vectors. Identical interface for all.
+  + Pluggable backend. sentence-transformers (local) or any callable that maps
+    texts -> vectors. Identical interface for all. No backend that sends text to
+    an outside service ships here, so applicant text stays on the machine.
   + Optional graceful fallback to TF-IDF when no backend is configured, so the
     same code path runs in environments without model access.
 
@@ -31,11 +32,11 @@ WHAT IT DOES vs WHAT IT DOES NOT
 
 SANDBOX NOTE
 ------------
-Real backends require model or API access that this build environment does not
-have (no model registry reachable, no embedding endpoint). The scoring logic and
-plumbing in this file are tested with a deterministic MockBackend. The real
-backends are structurally complete and activate unchanged when run somewhere
-with access; their output QUALITY has not been exercised here, only their wiring.
+The real local backend needs a model that this build environment does not have
+(no model registry reachable). The scoring logic and
+plumbing in this file are tested with a deterministic MockBackend. The local
+backend is structurally complete and activates unchanged where the model is
+available; its output QUALITY has not been exercised here, only its wiring.
 """
 
 from __future__ import annotations
@@ -86,53 +87,6 @@ class SentenceTransformerBackend(EmbeddingBackend):
         self._ensure()
         vecs = self._model.encode(list(texts), normalize_embeddings=False)
         return [list(map(float, v)) for v in vecs]
-
-
-class OpenAIEmbeddingBackend(EmbeddingBackend):
-    """
-    OpenAI embeddings. Reads OPENAI_API_KEY from the environment.
-
-        backend = OpenAIEmbeddingBackend("text-embedding-3-small")
-    """
-    name = "openai"
-
-    def __init__(self, model: str = "text-embedding-3-small"):
-        self.model = model
-        self._client = None
-
-    def _ensure(self):
-        if self._client is None:
-            from openai import OpenAI  # lazy import
-            self._client = OpenAI()
-
-    def embed(self, texts: Sequence[str]) -> List[List[float]]:
-        self._ensure()
-        resp = self._client.embeddings.create(model=self.model, input=list(texts))
-        return [d.embedding for d in resp.data]
-
-
-class VoyageEmbeddingBackend(EmbeddingBackend):
-    """
-    Voyage AI embeddings (Anthropic's recommended embedding partner). Reads
-    VOYAGE_API_KEY from the environment.
-
-        backend = VoyageEmbeddingBackend("voyage-3")
-    """
-    name = "voyage"
-
-    def __init__(self, model: str = "voyage-3"):
-        self.model = model
-        self._client = None
-
-    def _ensure(self):
-        if self._client is None:
-            import voyageai  # lazy import
-            self._client = voyageai.Client()
-
-    def embed(self, texts: Sequence[str]) -> List[List[float]]:
-        self._ensure()
-        result = self._client.embed(list(texts), model=self.model, input_type="document")
-        return result.embeddings
 
 
 class CallableBackend(EmbeddingBackend):
