@@ -13,5 +13,3 @@
 # dependency-confusion attacks rely on.
 
 sentence-transformers   # SentenceTransformerBackend
-openai                  # OpenAIEmbeddingBackend
-voyageai                # VoyageEmbeddingBackend
