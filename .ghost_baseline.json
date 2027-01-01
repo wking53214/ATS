@@ -31,52 +31,6 @@
     "disposition": null,
     "disposition_note": "",
     "evidence": {
-      "absolute_file": "/home/user/ATS/ats_embeddings.py",
-      "file": "ats_embeddings.py",
-      "line_end": null,
-      "line_start": null,
-      "related_files": [],
-      "snippet": null
-    },
-    "first_seen": "2026-09-17T21:41:20.727637+00:00",
-    "id": "ghost-20de3ee66659",
-    "layer": "mechanical",
-    "severity": "minor",
-    "status": "suppressed",
-    "summary": "'OpenAIEmbeddingBackend' is defined but never referenced anywhere in the scanned set"
-  },
-  {
-    "attributes": {},
-    "category": "dead_code",
-    "confidence": null,
-    "detail": "No ast.Name, ast.Attribute, or string-subscript-key node anywhere in the scanned files resolves to this identifier. Scope limit: getattr-by-string and decorator-based registration are still not traced, so this can false-positive on names only reached that way -- confirm before deleting.",
-    "detector": "dead_code",
-    "disposition": null,
-    "disposition_note": "",
-    "evidence": {
-      "absolute_file": "/home/user/ATS/ats_embeddings.py",
-      "file": "ats_embeddings.py",
-      "line_end": null,
-      "line_start": null,
-      "related_files": [],
-      "snippet": null
-    },
-    "first_seen": "2026-09-17T21:41:20.727688+00:00",
-    "id": "ghost-fcd859d6ea88",
-    "layer": "mechanical",
-    "severity": "minor",
-    "status": "suppressed",
-    "summary": "'VoyageEmbeddingBackend' is defined but never referenced anywhere in the scanned set"
-  },
-  {
-    "attributes": {},
-    "category": "dead_code",
-    "confidence": null,
-    "detail": "No ast.Name, ast.Attribute, or string-subscript-key node anywhere in the scanned files resolves to this identifier. Scope limit: getattr-by-string and decorator-based registration are still not traced, so this can false-positive on names only reached that way -- confirm before deleting.",
-    "detector": "dead_code",
-    "disposition": null,
-    "disposition_note": "",
-    "evidence": {
       "absolute_file": "/home/user/ATS/gov4_kernel.py",
       "file": "gov4_kernel.py",
       "line_end": null,
@@ -238,30 +192,5 @@
     "severity": "minor",
     "status": "suppressed",
     "summary": "`texts` and `all_texts` are one value under two names, across 1 file(s)"
-  },
-  {
-    "attributes": {
-      "kind": "loop_invariant_call"
-    },
-    "category": "complexity",
-    "confidence": null,
-    "detail": "/home/user/ATS/ats_embeddings.py:295\nThe arguments never mention the loop variable, so the call computes the same thing every iteration -- unless it has a side effect or reads something that changes, which the tree cannot see. Reported, never hoisted for you.\nMeasured redundancy across a whole run is a different finding: see `ghost-buster --profile`.",
-    "detector": "loop_invariant_call",
-    "disposition": null,
-    "disposition_note": "",
-    "evidence": {
-      "absolute_file": "/home/user/ATS/ats_embeddings.py",
-      "file": "ats_embeddings.py",
-      "line_end": null,
-      "line_start": 295,
-      "related_files": [],
-      "snippet": null
-    },
-    "first_seen": "2026-09-17T21:41:21.219407+00:00",
-    "id": "ghost-83135f5fb072",
-    "layer": "mechanical",
-    "severity": "minor",
-    "status": "suppressed",
-    "summary": "ats_embeddings.py:295 `zip(...)` with arguments the loop never changes inside a loop"
   }
 ]
